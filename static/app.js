@@ -139,6 +139,55 @@
     scrollbars?.schedule();
   }
 
+  function scrollToMatch(viewport, mark, frozenWidth, headerHeight = 0) {
+    const target = mark?.getClientRects()[0];
+    if (!viewport || !target) return;
+    const bounds = viewport.getBoundingClientRect();
+    // Center the first text fragment, including matches deep inside tall cells.
+    // Change only this viewport; keep page scroll and keyboard focus untouched.
+    viewport.scrollTop += target.top - bounds.top - headerHeight
+      - Math.max(0, (viewport.clientHeight - headerHeight - target.height) / 2);
+    viewport.scrollLeft += target.left - bounds.left - frozenWidth
+      - Math.max(0, (viewport.clientWidth - frozenWidth - target.width) / 2);
+    scrollbars?.schedule();
+  }
+
+  async function revealSearchMatch(instance) {
+    const target = instance.payload.first_match;
+    if (!target) return;
+    const row = instance.table.getRow(target.row);
+    const column = instance.table.getColumn(target.field);
+    if (!row || !column) return;
+    if (!column.isVisible()) {
+      // Search can reveal a hidden result without changing saved layout choices.
+      // The caller keeps instance.updating true while this happens.
+      column.show();
+      instance.table.redraw(true);
+      instance.table.getRows().forEach(row => restoreRowHeight(instance, row));
+    }
+    await new Promise(requestAnimationFrame);
+    if (active !== instance || !instance.element.isConnected) return;
+    const frozenWidth = instance.table.getColumns()
+      .filter(column => column.getDefinition().frozen && column.isVisible())
+      .reduce((width, column) => width + column.getWidth(), 0);
+    scrollToMatch(instance.element.querySelector('.tabulator-tableholder'),
+      row.getCell(target.field).getElement().querySelector('mark.search-highlight'), frozenWidth);
+    syncColumnChooser(instance);
+  }
+
+  function revealFallbackMatch(workspace, payload) {
+    if (!payload.first_match) return;
+    const table = workspace.querySelector('.etimon-table');
+    const rowIndex = payload.rows.findIndex(row => row.id === payload.first_match.row);
+    const columnIndex = payload.columns.findIndex(column => column.field === payload.first_match.field);
+    const row = table?.tBodies[0]?.rows[rowIndex];
+    const cell = row?.cells[columnIndex + 2];
+    if (!cell || columnIndex < 0) return;
+    const frozenWidth = row.cells[0].offsetWidth + row.cells[1].offsetWidth;
+    scrollToMatch(workspace.querySelector('.table-fallback'),
+      cell.querySelector('mark.search-highlight'), frozenWidth, table.tHead.offsetHeight);
+  }
+
   async function editCell(instance, cell) {
     if (!instance.payload.edit_mode || editing() || workspaceBusy || mutationBusy || instance.updating) return;
     const editor = cell.getRow().getData().editors?.[cell.getField()];
@@ -627,6 +676,7 @@
     }
     if (typeof Tabulator === "undefined") {
       bindScrollbars(workspace, workspace.querySelector(".table-fallback"));
+      if (!liveView) revealFallbackMatch(workspace, payload);
       showError(t("Interactive table unavailable. The standard table is shown."));
       return;
     }
@@ -682,6 +732,9 @@
           await new Promise(requestAnimationFrame);
           revealCell(instance, row, column.field);
         }
+      } else if (!liveView && !position && !reset && (
+          isNew || previousEtimon !== payload.etimon || workspace.dataset.revealResults === 'true')) {
+        await revealSearchMatch(instance);
       }
     } finally {
       instance.updating = false;

@@ -312,6 +312,18 @@ class RegexRequestTests(unittest.TestCase):
             self.assertIn('<mark class="search-highlight">café cœur</mark>', highlight)
             self.assertEqual('  café cœur  ' in row['content_0'], not plaintext)
 
+    def test_first_match_follows_display_order_and_same_cell_filters(self):
+        for query, options, field in (
+            ('café', {}, 'content_0'),
+            ('café', {'column': 'LIMBA ROMÂNĂ'}, 'content_1'),
+            ('FIRST|café', {'regex': 1, 'label': 'SENSURI DE BAZĂ'}, 'content_0'),
+        ):
+            page = Page(self.search(query, **options))
+            row = next(row for row in page.payload['rows'] if row['label'] == 'SENSURI DE BAZĂ')
+            self.assertEqual(page.payload['first_match'], {'row': row['id'], 'field': field})
+        for query, options in (('', {}), ('absent', {}), ('^', {'regex': 1}), ('[', {'regex': 1})):
+            self.assertIsNone(Page(self.search(query, **options)).payload['first_match'])
+
     def test_errors_are_inline_localized_and_do_not_replace_good_preferences(self):
         self.search("vin", regex=1, diacritics=1)
         good = Page(self.client.get("/")).payload["criteria"]

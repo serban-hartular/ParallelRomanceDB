@@ -371,6 +371,14 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
                 table_rows, highlighted_rows, background_rows, formatted_rows,
             )
         ]
+        first_match = next((
+            {'row': row['id'], 'field': column['field']}
+            for row in grid_rows
+            if not criteria['label'] or row['label'] in criteria['label']
+            for column in grid_columns
+            if (not criteria['column'] or column['title'] in criteria['column'])
+            and column['field'] in row['highlights']
+        ), None)
         selected_entry = entries.get(selected)
         selected_index = numbers.index(selected) if numbers else 0
         previous_entry = entries[numbers[selected_index - 1]] if selected_index > 0 else None
@@ -428,6 +436,7 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
                 'plaintext': plaintext,
                 'columns': grid_columns,
                 'rows': grid_rows,
+                'first_match': first_match,
                 'criteria': criteria,
                 'search_error':search_error,
                 'search_notice':search_notice,

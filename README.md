@@ -588,6 +588,16 @@ Selecting an etymon displays its complete table, including cells that did not
 match the search. Each browser remembers its search, selected etymon, and
 formatted/plaintext preference separately per collection. Clear returns to the full collection.
 
+After searching or selecting another matching etymon, the table scrolls down
+and across to its first highlighted match in table order, respecting the searched
+columns and labels. A hidden target column is revealed for that view without
+changing saved visibility preferences. The first text fragment is brought into
+view even inside a tall cell; keyboard focus stays where it was. Live updates
+and closing/saving a cell editor keep their existing scroll behavior. Empty
+queries, errors, and regex matches with no highlighted text do not trigger a jump.
+This uses JavaScript and also works with the standard table if Tabulator fails
+to load.
+
 Search terms are highlighted throughout the displayed cell content in both
 formatted and plain-text views, including the HTML fallback table. Highlighting
 uses the same case/diacritic normalization as search and preserves original text,

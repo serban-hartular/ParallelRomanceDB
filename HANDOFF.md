@@ -1,6 +1,6 @@
 # XLDB development handoff
 
-Updated 2026-11-13 after diacritic/regex search; user acceptance testing is incomplete.
+Updated 2026-11-15 after first-match scrolling; user acceptance testing is incomplete.
 Workspace: `/home/hartular/Lingv/XLDB`. User-facing name: **Parallel Words**.
 Read `README.md` first, and `DEPLOYMENT.md` before deployment work.
 
@@ -13,8 +13,9 @@ pending**, including all administrator tasks T60–T80, language tasks T85–T90
 collection-name tasks T91–T93, and search-mode tasks T94–T98. Agent-run automated tests and screenshot reviews do not
 complete user acceptance tasks.
 
-The current full Python verification passed 270 tests, including 18 new search tests.
-A final focused search/highlighting/localization pass passed 34 tests.
+The latest full Python verification passed 270 tests before the first-match
+scrolling change. The current scrolling feature passed 44 focused Python tests
+and 16 browser check groups; its milestone below records the scope.
 Scrollbar and JavaScript syntax checks also passed. Browser verification details
 are recorded in the milestones below. Real Excel
 desktop checks, the full manual two-user workflows, and the latest remote
@@ -56,6 +57,9 @@ first pass, plus a place to record actual outcomes.
 > to False in config.py, hiding successful-search explanations; True restores
 > them after restart. Errors always display. The short translated hint sits
 > beside the two checkboxes; preserve the user's translation edits.
+> Search/result navigation scrolls to the first highlighted cell in the applied
+> filters, revealing hidden targets without changing saved visibility. Live updates
+> and editor-close restoration retain scroll; keyboard focus is preserved.
 > Regex selection and highlights share one matcher. Ligatures are grouped before
 > repetition and positive sets can expand to alternations; ambiguous negated
 > ligature sets/combining marks/middle-dot contexts show translated inline errors.
@@ -148,6 +152,34 @@ first pass, plus a place to record actual outcomes.
 > workbook filename/source suffixes; single-database mode uses its sheet name.
 > Inspect Git status and preserve
 > existing changes; no implementation request is pending until I provide one.
+
+**First-match scrolling (2026-11-15)**
+
+`main.py` adds `first_match` (row identity and content field, or null) to the
+workspace payload. It chooses the first highlighted cell in displayed row/column
+order that satisfies the applied label and column filters; highlights in other
+cells never take priority. Empty/error/zero-length-only searches have no target.
+`static/app.js` reveals this target after a submitted search, initial display of
+saved results, or selecting another matching etymon. It scrolls the table viewport
+in both directions to the first mark's first text fragment, including a match deep
+inside a tall cell. Frozen identifiers stay visible; keyboard focus and page
+scroll stay unchanged. Hidden targets are shown under the existing updating guard,
+so the chooser reflects their visibility without rewriting saved layout settings.
+Live refresh, saved editor positions, and new-row focus take precedence over
+search scrolling. The JavaScript HTML fallback also handles target scrolling.
+No schema, dependency, translation, credential, workbook, or real database changes.
+
+Continuation after the usage-limit interruption fixed a newline escape in the
+new disposable browser fixture. Focused Python verification passed 44 tests
+(search, live updates, localization). Browser checks passed all three new scrolling
+groups, five existing search/layout groups, and eight live-update groups (16
+total). Four i18n helper tests, six scrollbar tests, JavaScript syntax checks,
+and desktop screenshot review passed. All data used for checks was disposable.
+`tests/test_search_scroll_browser.js` covers wide/tall results, filtered targets,
+hidden columns, focus, etymon navigation, regex searches, live scroll preservation,
+saved visibility, and the HTML fallback. T98 was expanded but left pending; all
+existing acceptance checkbox marks remain intact. Earlier full-suite counts
+refer to the previous milestone, not a rerun for this change.
 
 **Diacritic and regex search (2026-11-13)**
 
@@ -920,6 +952,8 @@ are `tests/test_cell_editor_browser.js`, `tests/test_collections_browser.js`,
 `tests/test_localization_browser.js` covers Romanian/English with and without JS.
 `tests/test_collection_names_browser.js` covers imports, rename restrictions, and headings.
 `tests/test_regex_search_browser.js` covers search modes, normalization, live state, and plain HTML.
+`tests/test_search_scroll_browser.js` covers first-match positioning, hidden/tall
+cells, filtered navigation, live scroll preservation, and the HTML fallback.
 Playwright is outside the project at `/tmp/xldb-browser/node_modules`; its
 browser installation is `/tmp/xldb-browser/browsers`. Use NODE_PATH and
 PLAYWRIGHT_BROWSERS_PATH accordingly. Browser servers/databases are temporary.
