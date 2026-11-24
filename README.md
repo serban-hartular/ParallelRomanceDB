@@ -137,6 +137,74 @@ UI. The Excel importer still expects the source layout documented below.
 A temporary DataFrame reconstructs the selected etymon's display; SQLite is
 the source of truth.
 
+**Clean up existing etymon cell colors**
+
+`normalize_etymon_colors.py` regularizes colors and sets all cell fonts to
+**Times New Roman** in existing schema-7 etymon collections
+directly in SQLite, without reimporting Excel. Preview a test collection first:
+
+```bash
+.venv/bin/python normalize_etymon_colors.py /path/to/test-collection.sqlite3 --details
+
+# Close/cancel cell editors, then stop the app before applying.
+.venv/bin/python normalize_etymon_colors.py /path/to/test-collection.sqlite3 --apply
+```
+
+The default (or explicit `--dry-run`) is read-only. `--apply` automatically creates
+a timestamped, owner-only SQLite backup beside each database before changing it;
+`--backup-dir /path/to/backups` chooses another directory. Backups include committed
+WAL data. Restart the app after applying and reload browser pages, because the
+app caches some empty-cell backgrounds. An unexpired cell editor blocks cleanup.
+
+The script sets the **whole content cell's** font color to:
+
+- Blue `#0000FF` when its initial sequence of uppercase words includes a word
+  starting with `NEPRELUAT`, including `TERMEN NEPRELUAT`, `SENS NEPRELUAT`, and
+  inflected forms such as `NEPRELUATĂ`. Leading spaces/quotes and punctuation
+  between uppercase words are allowed; the first lowercase/mixed-case word ends
+  the prefix. An occurrence later in ordinary prose does not qualify.
+- Otherwise red `#FF0000` for the etymon-marker row type
+  (`ETIMON/ CORESPONDENTE ROMANICE`, including its existing label variants).
+- Otherwise black `#000000` for other row types.
+
+Cell and row-label backgrounds are reset to each collection's saved row-type
+defaults, including empty cells. The standard backgrounds are light blue
+`#D9E2F3`, orange `#F7CAAC`, yellow `#FEF2CB`, and green `#B7E1CD` in canonical
+row order. Every content cell and rich-text run uses Times New Roman; exported
+worksheet headers and row labels use it too. Text, spacing, bold/italic/underline,
+font sizes, other formatting, IDs, and search text are preserved. Existing font
+families, intentional old font colors, and inline background highlights are
+replaced by these rules. If you already ran the color-only version, rerun the
+updated script with the same preview/apply commands to normalize the font family.
+
+The saved workbook template is patched so exports and empty cells use the cleaned
+colors too. Original Excel files, other worksheets, credentials, and catalog
+preferences are untouched. Recoverably deleted rows inside the selected collection
+are cleaned as well, so restoring them retains the new colors. Existing history
+is preserved; changed cells receive attributed before/after history records
+(`--editor-name "Your name"` changes the default `Local administrator`). Repeating
+the cleanup without intervening changes makes no further edits or backups.
+
+Select several explicit database paths, or use a catalog to choose active
+collections by name/UUID:
+
+```bash
+.venv/bin/python normalize_etymon_colors.py /path/to/first.sqlite3 /path/to/second.sqlite3
+.venv/bin/python normalize_etymon_colors.py --catalog data/catalog.sqlite3 --collection "Test collection" --details
+.venv/bin/python normalize_etymon_colors.py --catalog data/catalog.sqlite3 --all
+# After reviewing the preview, stop the app, then add --apply to the same command.
+```
+
+`--collection` can be repeated. `--all` excludes Collections Trash; an explicit
+database path can target a collection stored there if needed. A catalog or access
+database cannot be used as a collection database. Unsupported schema versions are
+rejected without migration. All selected databases are checked before applying,
+and each database commits atomically; a later failure does not undo changes already
+committed to earlier databases. Keep the printed backups until you have verified
+the results. This is a one-time maintenance tool, not a formatting restriction on
+future edits or imports. It uses the existing project environment and requires no
+Nginx change.
+
 **Serving and single-database tools**
 
 Local access is the default. Use `--public --port 8080` to bind all IPv4

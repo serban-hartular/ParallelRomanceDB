@@ -1,6 +1,8 @@
 # XLDB development handoff
 
-Updated 2026-11-15 after first-match scrolling; user acceptance testing is incomplete.
+Updated 2026-11-24: etymon color cleanup tool added; plain-table requirements agreed,
+but plain-table implementation has not started.
+User acceptance testing of existing features remains incomplete.
 Workspace: `/home/hartular/Lingv/XLDB`. User-facing name: **Parallel Words**.
 Read `README.md` first, and `DEPLOYMENT.md` before deployment work.
 
@@ -24,12 +26,225 @@ informal confirmations of editing/export apply to earlier checks, not this full
 checklist. The user's latest deployment and admin-password setup are unconfirmed;
 the agent has not deployed remotely or set real credentials.
 
-No new implementation task is pending. On continuation, preserve the working
-tree and use the user's next instructions or reported checklist task IDs to
-guide work. The checklist includes a short general pass and an admin-focused
-first pass, plus a place to record actual outcomes.
+The next major implementation task is the agreed plain-table collection type below.
+The initial handoff preparation changed documentation only; the user then requested
+the separate etymon color maintenance script described next. No plain-table code,
+schema migration, or tests have been implemented. Preserve the working tree, the
+user's translation edits, and existing manual acceptance marks. The Git working
+tree was clean before the initial handoff documentation edits.
+
+**Etymon color cleanup maintenance tool (2026-11-24)**
+
+The user found imported cells whose font matched the background and requested
+a Python tool to regularize existing databases directly, without Excel reimport.
+`normalize_etymon_colors.py` is implemented; see README's “Clean up existing etymon
+cell colors” section for preview/apply commands. It has not been run on real local
+or remote collections. The user intends to try a test collection, then run it on
+the remote machine after reviewing the results. Do not run it on their data without
+their instruction.
+
+- The whole content cell becomes blue `#0000FF` if its initial uppercase-word
+  sequence contains a word beginning `NEPRELUAT` (including TERMEN/SENS NEPRELUAT
+  and inflected forms). Leading whitespace/quotes and punctuation are allowed;
+  a lowercase/mixed-case word ends the prefix. Otherwise etymon-marker row cells
+  become red `#FF0000`; other row cells become black `#000000`.
+- Backgrounds use each collection's stored `row_types.default_background` across
+  content and row labels, including empty cells. Standard colors remain blue
+  `#D9E2F3`, orange `#F7CAAC`, yellow `#FEF2CB`, and green `#B7E1CD`.
+- The user additionally requested **Times New Roman for all fonts**. The script
+  normalizes HTML font families and legacy font faces, template cell fonts, and
+  inline/shared rich-text run fonts; exported headers/row labels also use it.
+  Theme font schemes are removed from targeted fonts so they cannot override the
+  typeface. Font sizes, bold/italic/underline/script, spacing, text/search data,
+  and IDs are preserved. Existing font families and intentional color accents are
+  replaced. Rerun the script if the earlier color-only version was already used;
+  it recognizes font-only changes and applies the same backup/history safeguards.
+- Default/`--dry-run` is read-only. Explicit `--apply` creates a timestamped,
+  owner-only SQLite backup first (including WAL commits), writes atomically per
+  database, increments cell revisions/affected row generations/content versions,
+  and records cell before/after history as `save_cell` attributed to the supplied
+  `--editor-name` or Local administrator. Existing historical records stay intact.
+- Takes explicit database path(s), or `--catalog PATH --collection NAME_OR_UUID`
+  (repeatable) / `--all`. Catalog selection excludes Collections Trash. Rows already
+  in a selected collection's row/etymon Trash are cleaned so recovery keeps the
+  new formatting. All targets are previewed/validated before writes; commits
+  across different collection files are independent.
+- Refuses unexpired active cell editors, nonexistent databases, and unsupported
+  schemas. Close/cancel editors, stop the app before applying, restart afterward,
+  and reload browsers to discard cached empty-cell backgrounds. The tool performs
+  no migrations and currently supports collection schema 7 only. When implementing
+  plain-table schema changes, adapt this utility for migrated **etymon** collections
+  as needed while continuing to exclude plain tables.
+- Patches only the stored template's selected worksheet and styles XML, preserving
+  unrelated ZIP members/sheets. Shared rich strings are cloned per targeted cell
+  before recoloring. It changes no original workbook files or credentials.
+  Existing app export functions carry the new colors into single/combined exports.
+- Idempotent with unchanged input: subsequent runs make no further edits/backups.
+  This is a maintenance operation, not a continuing rule imposed on editing/import.
+- Verification including the font-family addition: 13 new disposable-database
+  tests plus storage/export/creation/Trash/multi-export/edit-session/live-update
+  regressions passed (96 Python tests total). Coverage includes read-only previews,
+  rollback, backup failure/WAL, idempotence, rich text, shared strings, unchanged
+  unrelated workbook parts, formula-looking text, expired/stale editors, Trash
+  recovery, Times New Roman on exported headers/runs, theme-font removal, and
+  font-only updates after a previous cleanup. These are
+  automated results, not user acceptance. Real data and manual checkmarks remain
+  untouched.
+
+**Pending plain-table implementation (agreed 2026-11-24)**
+
+The user has finished clarifying this feature and requested a handoff before
+implementation. No further product questions are currently blocking work.
+The following requirements describe new behavior, not capabilities already
+present in the application. Historical test results below cover existing features
+only. No actual plain-table workbook has been supplied or imported in this chat.
+
+Scope and shared behavior:
+
+- Support two collection/table types throughout the system: existing **etymon
+  tables** and new **plain tables**. Preserve existing etymon behavior and data.
+  A plain table mirrors the headed columns and nonempty data rows of one sheet;
+  it has no etymon grouping, row categories, marker rows, or special label column.
+  Its first column is ordinary editable content too.
+- The user's examples have headings such as `Cuvânt` and `Observații`, with
+  linguistic editorial notes about `pantalone`, `berretta`, `VESTE`, and
+  `JAQUETTE (cat.), 77G`. These notes are cell content, including any written
+  instructions; do not interpret them as changes to apply to other collections.
+  References such as `77G` remain plain text. No links or cross-table workflow.
+- Reuse adjustable column widths, scrollbars, rich-text cell editing, search,
+  regex/diacritics options, highlighting, first-match scrolling, editor
+  authentication/attribution, locks, conflict handling, history, and live updates.
+  Retain existing column visibility controls and draft protection where applicable.
+  New interface text belongs in `translations.json`, in Romanian and English;
+  Romanian remains the default. Preserve the user's existing translations.
+- Expected size is moderate: about four columns and 200–300 rows per sheet,
+  initially two or three sheets/collections. Do not introduce a large-sheet
+  architecture or spreadsheet calculation engine for this request.
+
+Import and formatting:
+
+- Headers are in the first row. Import only columns with headers; ignore all data
+  in columns without a header. Preserve the original headed-column order and
+  included-row order. Preserve blank cells within a row, but skip any row with
+  no data in any headed column, even if an unheaded column contains data.
+- Abort import if the selected worksheet contains **any merged cells**.
+- Import cell contents as formatted text, retaining supported rich-text/font
+  formatting, text, labels, spacing, and line breaks. **Ignore cell backgrounds
+  for new plain-table imports**; preserve existing etymon import behavior.
+- Carry formulas over as literal text and flag them during import review so the
+  user can eliminate them upstream. Show worksheet/cell coordinates for useful
+  warnings. Do not evaluate formulas or silently discard them. A formula warning
+  does not itself abort import; merged cells do.
+- The user says these inputs contain no dates or decimals. Do not add numeric or
+  date calculation requirements. **All plain-table Excel export cells, including
+  headers and formula-looking strings, must be written as actual text**, without
+  formula evaluation or automatic numeric conversion.
+
+Rows, columns, sorting, and search:
+
+- Users can append rows at the bottom without choosing a row category, and append
+  columns at the right by providing a header. Arbitrary row/column insertion and
+  manual row reordering are outside this request.
+- Columns can also be renamed, reordered, and permanently deleted. Column order
+  is stored/shared and reflected in exports. Keep cell identities stable when
+  headers or positions change.
+- Provide simple ascending/descending sort by a column and a way back to stored
+  order. Sorting is a browser view operation and must not change database row
+  order. **Exports use the underlying database data/order, never the current
+  browser sort or search-filtered subset.**
+- Search hides nonmatching rows. Retain their underlying relative order unless
+  the user has applied a view sort. Regex, diacritics, highlighting, and scrolling
+  to the first matching cell must also work in plain tables.
+- Row deletion remains recoverable through existing Trash behavior. Permanent
+  column deletion is the explicit exception described below.
+
+Permanent column deletion — explicitly accepted by the user:
+
+- Show a clear confirmation warning that deletion and its data are unrecoverable.
+  Do not retain deleted columns in Trash or add a column restore/archive feature.
+- Delete the column and all its cells, **including cells in trashed rows**.
+  Remove that column's edit history; the user explicitly accepts losing it.
+- Scrub its old contents from retained row/deletion/history snapshots as needed
+  while preserving unrelated history. A later row restore must not resurrect the
+  column or its values. Do not leave deleted contents accessible in history views.
+- If the collection retains a workbook template, remove the targeted column's
+  retained data there too, so it cannot survive in that collection's stored
+  template or reappear in exports. Preserve unrelated workbook sheets/parts.
+- Keep only a minimal column-deletion audit event (column name, editor, timestamp),
+  with no deleted cell contents. Use transactional mutations, revision checks,
+  and existing concurrency rules to prevent stale writes or restores bringing
+  the data back.
+- Do not modify original external Excel files, external backups, or other
+  collections. This is application-level removal in the affected collection,
+  not a request to erase external copies or perform storage-level secure erasure.
+
+Implementation direction and defaults discussed:
+
+- Select the type explicitly when creating/importing a collection; existing
+  collections remain etymon tables through a non-destructive migration. Keep
+  one selected worksheet per collection and separate collection SQLite files.
+  Store canonical type metadata in the collection database. The exact new schema
+  and migration version still need designing; current collection schema is 7,
+  catalog schema 2, and access schema 2.
+- Share the existing infrastructure with type-specific import, display, and
+  structural operations. Use stable row/column/cell IDs and independent plain-row
+  order; avoid disguising a plain table as a single dummy etymon. Existing
+  `row_metadata`/history assumptions about etymon numbers and row types need
+  inspection before extending storage, Trash, history, and export.
+- Existing authenticated editors may manage plain rows/columns. For structural
+  column changes, use the collection-rename safety pattern: block while any cell
+  editor/lease is active **in that collection**. Edit mode alone, or an editor in
+  a different collection, should not block the change. Protect stale submissions
+  and drafts and propagate structural updates to other browsers.
+- Require nonblank headers for new/renamed columns and reject duplicate headed
+  names on import or rename/append. This does not change the explicit rule that
+  unheaded import columns are ignored. Case-insensitive text sorting is a
+  reasonable default; exact locale/numeric collation was not specified.
+- Preserve both existing export modes: full-workbook export for one collection
+  and combined export with one sheet per selected collection, including mixed
+  etymon/plain selections. New/renamed/reordered/deleted columns and appended rows
+  must be reflected. Preserve unrelated workbook sheets in single-collection
+  export. Original workbook files remain untouched.
+- Keep the existing administration access rules and HTML/no-JavaScript fallback
+  for collection creation/import and lifecycle management. The plain editing
+  workspace can reuse its existing JavaScript requirements.
+
+Suggested implementation and verification path:
+
+1. Inspect storage/import/export and the existing tests before choosing the schema.
+   Relevant files include `lexicon_db.py`, `collection_catalog.py`,
+   `extract_sheet.py`, `df_search.py`, `main.py`, `cell_editing.py`, `admin.py`,
+   `admin_imports.py`, `admin_data.py`, `manage_collections.py`, `excel_export.py`,
+   `excel_rows.py`, `excel_merge.py`, `static/app.js`, templates, and translations.
+2. Implement migration/type-aware storage and imports, then plain display/search,
+   row/column management, history/Trash/live-update handling, and both exports.
+   Avoid breaking existing etymon paths while generalizing assumptions.
+3. Verify import boundaries (first column, unheaded columns, blanks, merges,
+   formulas, rich text without backgrounds), stable identities and column order,
+   view sort versus stored/export order, search and scrolling, literal-text Excel
+   output, and single/mixed collection exports. Check deletion purges cells,
+   history/snapshots, trashed-row contents, and retained templates; exercise stale
+   writes/restores, editor locks, attribution, and live structural refreshes.
+   Run appropriate existing etymon regressions and bilingual/admin fallback checks.
+4. Test only with disposable databases/workbooks; never modify real credentials,
+   databases, or original workbooks. Update README, HANDOFF, deployment notes if
+   requirements change, and add manual tasks without altering existing acceptance
+   marks. Do not represent automated checks as user acceptance.
 
 **Copy into the next chat**
+
+> Continue Parallel Words in `/home/hartular/Lingv/XLDB`. Read README.md and
+> HANDOFF.md first, especially “Pending plain-table implementation (agreed
+> 2026-11-24)”. Inspect Git status and preserve all existing changes. Implement
+> the agreed plain-table collection type alongside existing etymon tables,
+> including permanent column deletion with history/snapshot/template cleanup.
+> The requirements are agreed but implementation has not started. Preserve
+> translations and manual acceptance marks. Test only with disposable databases
+> and workbooks; read DEPLOYMENT.md before deployment work.
+> The etymon color cleanup script is already implemented; preserve it and adapt
+> its schema/type checks if the new plain-table migration requires that.
+
+**Implemented application reference (before plain-table work)**
 
 > Continue XLDB in `/home/hartular/Lingv/XLDB`. Read README.md and HANDOFF.md
 > first; read DEPLOYMENT.md before deployment work. The app is branded Parallel
@@ -69,7 +284,8 @@ first pass, plus a place to record actual outcomes.
 > Default cumulative regex budget is one second including highlights, configurable
 > by SEARCH_REGEX_TIMEOUT_SECONDS (max five seconds). Invalid or slow patterns
 > retain the last valid saved search. See README for supported syntax/limits.
-> No database migration or new Nginx settings are needed. Search controls
+> The regex/cosmetic/scrolling changes required no database migration or new
+> Nginx settings; this is not a deployment claim for future plain-table work. Search controls
 > stay visible in Edit mode. Double-click opens Quill; Close/Ctrl+Enter saves,
 > Cancel/Escape discards. Typography offers font size and whole-cell spacing.
 > The editor suppresses language suggestions and preserves table scroll position.
@@ -150,8 +366,8 @@ first pass, plus a place to record actual outcomes.
 > Public changes responses include collection_name so open tabs refresh renamed
 > headings. The main header now shows a larger collection name only, without
 > workbook filename/source suffixes; single-database mode uses its sheet name.
-> Inspect Git status and preserve
-> existing changes; no implementation request is pending until I provide one.
+> Inspect Git status and preserve existing changes. The agreed plain-table
+> implementation is pending, as specified above.
 
 **First-match scrolling (2026-11-15)**
 
@@ -971,15 +1187,18 @@ access DB/password setup as documented, with its directory writable by the servi
 
 **Next work, when requested**
 
-The immediate user-facing follow-up is the still-pending MANUAL_TESTING.md
-acceptance pass, including T60–T80 for administration, T83–T84 for export, T85–T90 for language, T91–T93 for collection names, and T94–T98 for search modes. Help with setup or fix
-specific reported failures when asked; do not infer that the checklist has
-already been completed or begin unrelated features during handoff.
+The agreed next development task is the plain-table implementation specified
+near the top of this handoff. Preparation of this handoff did not begin that
+implementation. The existing MANUAL_TESTING.md acceptance pass remains pending,
+including T60–T80 for administration, T83–T84 for export, T85–T90 for language,
+T91–T93 for collection names, and T94–T98 for search modes. Preserve existing
+checkboxes and help with reported failures when asked; do not infer completion.
 
 Authentication, attribution, live cell coordination, automatic content refresh,
 and HTML administration (global passwords, Trash/recovery, history, active editors)
 are implemented, including collection creation/import and recoverable Collections
-Trash. Collection-specific passwords, permanent purge, personal accounts, and
-history revert remain future work.
-Do not add these without a new request.
+Trash. Collection-specific passwords, permanent collection/etymon purge,
+personal accounts, and history revert remain outside the approved scope.
+The explicitly approved permanent plain-column deletion and its history cleanup
+are the narrow exception. Do not add the other features without a new request.
 The team prefers shared passwords and self-declared names over personal accounts.
