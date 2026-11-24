@@ -1,6 +1,7 @@
 # XLDB development handoff
 
-Updated 2026-11-24: etymon color cleanup tool added; plain-table requirements agreed,
+Updated 2026-11-24: etymon default red text added, remote systemd setup confirmed,
+and etymon color cleanup tool added; plain-table requirements agreed,
 but plain-table implementation has not started.
 User acceptance testing of existing features remains incomplete.
 Workspace: `/home/hartular/Lingv/XLDB`. User-facing name: **Parallel Words**.
@@ -23,8 +24,11 @@ are recorded in the milestones below. Real Excel
 desktop checks, the full manual two-user workflows, and the latest remote
 HTTPS/proxy/cookie/admin checks remain for the user's acceptance pass. Earlier
 informal confirmations of editing/export apply to earlier checks, not this full
-checklist. The user's latest deployment and admin-password setup are unconfirmed;
-the agent has not deployed remotely or set real credentials.
+checklist. The user reports the remote systemd service now works using
+`/opt/ParallelRomanceDB`, account `xldb`, and `parallel-words.service` (loopback
+8081, existing HTTPS/Nginx on 8080). The full remote manual acceptance pass,
+administrator-password setup, and deployment of the new default-red text change
+remain unconfirmed. The agent has not accessed/deployed remotely or set real credentials.
 
 The next major implementation task is the agreed plain-table collection type below.
 The initial handoff preparation changed documentation only; the user then requested
@@ -32,6 +36,34 @@ the separate etymon color maintenance script described next. No plain-table code
 schema migration, or tests have been implemented. Preserve the working tree, the
 user's translation edits, and existing manual acceptance marks. The Git working
 tree was clean before the initial handoff documentation edits.
+
+**Etymon-row default text color (2026-11-24)**
+
+The user requested plain red `#FF0000` as the default font color for etymon-row
+content cells. The default follows row-type metadata (`is_etymon`), not exact label
+spelling. `cell_editing.ETYMON_TEXT_COLOR` is shared by workspace payloads and
+storage writes. New etymons and saves of etymon cells use an inherited outer HTML
+color; explicit run colors continue to override it, including blue warnings.
+Other row types retain the existing editor default. Existing explicit/imported
+colors are not rewritten. The separate maintenance script still handles bulk
+normalization when the user explicitly runs it.
+
+Workspace rows expose `default_text_color`; Tabulator content cells and the HTML
+fallback apply it, including plain-text display. Quill inherits the content
+cell's color while retaining normal toolbar/control colors; empty typing and the
+color picker's default/reset use red. Saved HTML carries the default into Excel
+exports. No schema, dependencies, or Nginx changes are needed; deploy updated code,
+restart the service, and refresh browser assets. README and pending manual tasks
+T20/T27 explain the behavior; all acceptance checkboxes remain unchanged.
+Verification passed 147 focused Python tests covering editing, creation, exports,
+storage, cleanup, authentication, leases, live updates, regex, and highlighting;
+four translation helper tests, six scrollbar tests, and JavaScript syntax checks
+also passed. All 17 editor browser groups passed, including actual computed red
+defaults, preserved imported/blue colors, empty-cell typing, color reset,
+save/reload, creation, export, and Trash recovery. The existing browser script's
+Search selectors, collection-count assertions, and accented-query expectation
+were updated for the current clear button, count label, and normalized queries.
+No real databases, credentials, source workbooks, or translation edits were changed.
 
 **Etymon color cleanup maintenance tool (2026-11-24)**
 
@@ -321,8 +353,8 @@ Suggested implementation and verification path:
 > content/navigation without a reload and preserving layout, scroll, and searches.
 > Open editors/dialogs postpone updates with a notice; drafts and locks survive.
 > Schema 7 adds dataset.content_revision and transactional content-table triggers.
-> LIVE_REFRESH_SECONDS controls polling. The agent has not deployed this work
-> remotely; the user's latest deployment status is unconfirmed.
+> LIVE_REFRESH_SECONDS controls polling. The user reports the remote systemd
+> setup now works from /opt/ParallelRomanceDB; full manual acceptance is pending.
 > MANUAL_TESTING.md provides 98 user acceptance tasks plus an isolated-test setup.
 > /admin/ implements the approved plain-HTML design: local set-admin-password
 > bootstrap/reset, independent administrator browser-session login, global password

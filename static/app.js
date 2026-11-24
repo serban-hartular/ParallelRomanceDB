@@ -398,6 +398,8 @@
     // Clear absent fills so replacing data cannot leave an old color behind.
     row.getCells().forEach(cell => {
       cell.getElement().style.backgroundColor = backgrounds[cell.getField()] || "";
+      cell.getElement().style.color = cell.getField().startsWith('content_')
+        ? row.getData().default_text_color || "" : "";
       cell.getElement().style.lineHeight = row.getData().editors?.[cell.getField()]?.line_height || "";
       cell.getElement().classList.toggle("is-empty", cell.getValue() === "");
     });

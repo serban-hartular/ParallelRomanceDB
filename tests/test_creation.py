@@ -94,6 +94,7 @@ class CreationTests(unittest.TestCase):
         self.assertEqual(book['Other']['E1'].value, '="Lexicon!B7"')
         self.assertEqual(str(sheet['B8'].value), 'second edited')
         self.assertEqual(str(sheet['B10'].value), 'new headword')
+        self.assertEqual(sheet['B10'].value[0].font.color.rgb, 'FFFF0000')
         self.assertEqual(str(sheet.data_validations.dataValidation[0].sqref), 'B3:B9')
         self.assertEqual(sheet.data_validations.dataValidation[0].formula1, 'B8<>""')
         self.assertEqual(str(sheet.merged_cells), 'C3:D3')

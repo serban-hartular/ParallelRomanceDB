@@ -1,10 +1,18 @@
 # Running Parallel Words on another machine
 
-Status (2026-11-07): the user reports remote editing and export work. The new
-collection catalog, schema-7 live updates/leases/history, global edit authentication,
-and `/admin/` interface have been tested locally only; these changes have not
-been deployed remotely by the coding agent. Read [HANDOFF.md](HANDOFF.md) for
-current contracts and [README.md](README.md) for import and collection commands.
+Status (2026-11-24): the user reports that the remote app now works as a systemd
+service after following the setup instructions. The active project is
+`/opt/ParallelRomanceDB`, the service is `parallel-words.service`, and the service
+account is `xldb`. The old `/root/ParallelRomanceDB` copy was retained during the
+move; its deletion is unconfirmed. The copied catalog's absolute collection paths
+were updated for `/opt`. Use the `/opt` copy for updates and maintenance.
+The app uses catalog `data/catalog.sqlite3`, access file `data/access.sqlite3`,
+and exports `data/exports`, listening on `127.0.0.1:8081` behind the existing
+`https://capibara.hopto.org:8080/` Nginx listener. Service environment is in
+`/etc/parallel-words.env`. The agent has not accessed/deployed to the remote
+machine directly; full remote user acceptance and admin-password setup remain
+unconfirmed. Read [HANDOFF.md](HANDOFF.md) for current contracts and
+[README.md](README.md) for import and collection commands.
 Use one application process while editor-token signing remains process-specific.
 
 Schema-4/5/6 collections upgrade automatically to schema 7, adding history/lifecycle
@@ -26,6 +34,11 @@ restart the application:
 
 Regex search requires no database migration or additional Nginx configuration.
 Its request time budget is `SEARCH_REGEX_TIMEOUT_SECONDS` in `config.py`.
+
+The etymon-row default-red text update also requires no schema, dependency, or
+Nginx changes. After deploying it, run `systemctl restart parallel-words.service`
+and refresh open browser pages to load the updated JavaScript. Existing stored
+cell colors are not bulk-rewritten by this update.
 
 The `main.py` command uses **Waitress**, a production WSGI server, for both local
 and public access. Do not use `flask run`, `app.run()`, or Flask's debugger for a

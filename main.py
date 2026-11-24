@@ -24,6 +24,7 @@ from werkzeug.local import LocalProxy
 from access_control import AccessControl, LoginDenied, LoginThrottled
 from i18n import gettext as _, init_app as init_i18n
 from collection_catalog import CollectionCatalog
+from cell_editing import ETYMON_TEXT_COLOR
 
 from df_search import get_etimon
 from extract_sheet import excel_to_dataframe
@@ -319,6 +320,8 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
         # current display uses plaintext or presentation-only search marks.
         formatted = get_etimon(df, selected) if plaintext and selected is not None else table
         formatted_rows = formatted.to_dict('records') if formatted is not None else []
+        etymon_type_ids = {item['id'] for item in df.attrs['row_types'] if item['is_etymon']}
+        label_types = df.attrs['label_type_ids']
         line_height_rows = [
             {
                 column: cell_line_heights[key]
@@ -348,6 +351,7 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
                 'id': json.dumps([row['label'], row['label_number']], ensure_ascii=False),
                 'label': row['label'],
                 'label_number': row['label_number'],
+                'default_text_color': ETYMON_TEXT_COLOR if label_types.get(row['label']) in etymon_type_ids else None,
                 'delete_token': deletion_token(row['label'], int(row['label_number']))
                     if edit_mode and not store.row_type(selected,row['label'],int(row['label_number']))['is_etymon'] else None,
                 **{column['field']: row[column['title']] for column in grid_columns},

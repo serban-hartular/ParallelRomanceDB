@@ -6,6 +6,9 @@ from html import escape
 import re
 
 
+ETYMON_TEXT_COLOR = '#FF0000'
+
+
 def validate_line_height(value):
     """Allow a unitless whole-cell line height, or the stylesheet default."""
     if value is None:
@@ -61,13 +64,16 @@ def _styles(attributes):
     return '; '.join(styles)
 
 
-def render_delta(ops, *, line_height=None):
+def render_delta(ops, *, line_height=None, default_color=None):
     """Accept only inserted text and supported inline styles, never client HTML.
 
     Quill always includes one final document newline; it is not cell content.
     Other newlines and all leading/trailing spaces belong to the user's text.
+    A supplied default color is inherited only where a run has no explicit color.
     """
     line_height = validate_line_height(line_height)
+    if default_color is not None:
+        default_color = _color(default_color)
     if not isinstance(ops, list) or not 1 <= len(ops) <= 4096:
         raise ValueError(_('Invalid editor document.'))
     parts = []
@@ -100,6 +106,8 @@ def render_delta(ops, *, line_height=None):
         escaped = escape(text)
         html.append(f'<span style="{escape(style, quote=True)}">{escaped}</span>' if style else escaped)
     style = 'white-space: pre-wrap'
+    if default_color is not None:
+        style += f'; color: {default_color}'
     if line_height is not None:
         style += f'; line-height: {line_height:g}'
     return f'<div style="{style}">' + ''.join(html) + '</div>', plaintext

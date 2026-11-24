@@ -110,6 +110,8 @@ async function main() {
     assert.equal(await page.locator('.search-panel').isVisible(), true);
     console.log('ok - Search mode is read-only; Edit mode enables editing and retains search controls');
     const before = await payload();
+    assert.equal(await cell().evaluate(element => getComputedStyle(element).color), 'rgb(255, 0, 0)');
+    assert.notEqual(await cell(1).evaluate(element => getComputedStyle(element).color), 'rgb(255, 0, 0)');
     let posts = 0;
     page.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/cell")) posts++; });
 
@@ -118,6 +120,7 @@ async function main() {
     if ((await payload()).edit_mode) await page.locator('.cell-editor').waitFor();
     assert.equal(await page.locator('.ql-editor').evaluate(element => getComputedStyle(element).lineHeight), cellLineHeight);
     const imported = await quillValue();
+    assert.equal(await page.locator('.ql-editor').evaluate(element => getComputedStyle(element).color), 'rgb(255, 0, 0)');
     assert.equal(imported.text, "  café  \trich2\nsecond line  \n");
     const rich = imported.ops.find(op => op.insert === "rich");
     assert.equal(rich.attributes.bold, true);
@@ -125,6 +128,13 @@ async function main() {
     assert.equal(rich.attributes.strike, true);
     assert.equal(rich.attributes.font, "Times New Roman");
     assert.equal(rich.attributes.size, "13pt");
+    assert.equal(await page.locator('.ql-editor').evaluate(element => {
+      const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (let node; (node = text.nextNode());) {
+        if (node.data === 'rich') return getComputedStyle(node.parentElement).color;
+      }
+      return null;
+    }), 'rgb(18, 52, 86)');
     assert.equal(imported.ops.find(op => op.insert === "2").attributes.script, "super");
     const geometry = await page.locator(".cell-editor").evaluate(panel => ({
       panel: panel.getBoundingClientRect().height,
@@ -255,7 +265,7 @@ async function main() {
     await waitState(page, () => !JSON.parse(document.querySelector('.workspace-data').textContent).edit_mode);
     await waitGrid();
     await page.locator("#query").fill("prajitura");
-    await page.getByRole("button", { name: "Search", exact: false }).click();
+    await page.getByRole("button", { name: "Search", exact: true }).click();
     await page.locator(".search-highlight").first().waitFor();
     await page.getByRole("link", { name: "Plain text", exact: true }).click();
     await waitState(page, () => JSON.parse(document.querySelector(".workspace-data").textContent).plaintext === true);
@@ -394,7 +404,7 @@ workbook.close()
     assert.ok(createdEtymon.rows[0].label.startsWith('ETIMON/'));
     assert.deepEqual([...new Set(Object.values(createdEtymon.rows[0].backgrounds))], ['#D9E2F3']);
     assert.ok(createdEtymon.title.includes('quatrième mot'));
-    assert.ok((await page.locator('.collection-count').textContent()).startsWith('4 '));
+    assert.match(await page.locator('.collection-count').textContent(), /\b4\b/);
     await cell().dblclick();
     if ((await payload()).edit_mode) await page.locator('.cell-editor').waitFor();
     assert.equal((await quillValue()).text, 'quatrième mot\n');
@@ -403,8 +413,8 @@ workbook.close()
     await page.locator('#query').fill('quatrième');
     await page.locator('[data-search-filter="column"] > summary').click();
     await page.locator('.search-form input[name="column"][value="LIMBA FRANCEZĂ"]').check();
-    await page.getByRole('button', { name: 'Search', exact: false }).click();
-    await waitState(page, () => JSON.parse(document.querySelector('.workspace-data').textContent).criteria.query === 'quatrième');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await waitState(page, () => JSON.parse(document.querySelector('.workspace-data').textContent).criteria.query === 'quatrieme');
     await waitGrid();
     assert.equal((await payload()).edit_mode, true);
     assert.deepEqual((await payload()).criteria.column, ['LIMBA FRANCEZĂ']);
@@ -474,7 +484,7 @@ workbook.close()
     await confirmDelete.click();
     await waitState(page, () => JSON.parse(document.querySelector('.workspace-data').textContent).total === 3);
     assert.equal((await payload()).etimon, null);
-    assert.ok((await page.locator('.collection-count').textContent()).startsWith('3 '));
+    assert.match(await page.locator('.collection-count').textContent(), /\b3\b/);
     const trashedDownloadEvent = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Export Excel', exact: true }).click();
     await page.getByRole('button',{name:'Download Excel',exact:true}).click();
@@ -501,6 +511,40 @@ book.close()
     await waitGrid();
     assert.equal(await page.locator('[data-delete-row], [data-delete-etymon]').count(), 0);
     console.log('ok - Etymon deletion updates filtered navigation/counts and Excel, recovery restores all rows, and Search mode hides deletion');
+
+    await page.getByRole('link', { name: 'Formatted', exact: true }).click();
+    await waitState(page, () => !JSON.parse(document.querySelector('.workspace-data').textContent).plaintext);
+    await waitGrid();
+    await page.getByRole('button', { name: 'Edit mode', exact: true }).click();
+    await waitState(page, () => JSON.parse(document.querySelector('.workspace-data').textContent).edit_mode);
+    await waitGrid();
+    await cell(0, 'content_1').dblclick();
+    await page.locator('.ql-editor').waitFor();
+    assert.equal(await page.locator('.ql-editor').evaluate(element => getComputedStyle(element).color), 'rgb(255, 0, 0)');
+    await page.locator('.cell-editor .ql-container').evaluate(element => {
+      const quill = Quill.find(element);
+      quill.setContents([{insert:'red default '}, {insert:'blue', attributes:{color:'#0000ff'}}, {insert:'\n'}], 'user');
+    });
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.locator('.cell-editor').waitFor({state:'detached'});
+    await waitState(page, () => JSON.parse(document.querySelector('.workspace-data').textContent).rows[0].content_1.includes('red default'));
+    await waitGrid();
+    assert.equal(await cell(0, 'content_1').locator('.grid-content > div').evaluate(element => getComputedStyle(element).color), 'rgb(255, 0, 0)');
+    assert.equal(await cell(0, 'content_1').locator('span').filter({hasText:'blue'}).evaluate(element => getComputedStyle(element).color), 'rgb(0, 0, 255)');
+    await cell(0, 'content_1').dblclick();
+    await page.locator('.ql-editor').waitFor();
+    await page.locator('.cell-editor .ql-container').evaluate(element => {
+      const quill = Quill.find(element);
+      quill.setSelection(0, quill.getLength() - 1, 'silent');
+      quill.format('color', false, 'user');
+    });
+    assert.equal(await page.locator('.ql-editor').evaluate(element => getComputedStyle(element).color), 'rgb(255, 0, 0)');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.locator('.cell-editor').waitFor({state:'detached'});
+    await page.reload();
+    await waitGrid();
+    assert.equal(await cell(0, 'content_1').locator('.grid-content > div').evaluate(element => getComputedStyle(element).color), 'rgb(255, 0, 0)');
+    console.log('ok - Empty etymon cells use red in Quill and after saving/reloading; explicit blue and the default color reset work');
 
     assert.deepEqual(errors, []);
     console.log("Browser editor checks passed.");

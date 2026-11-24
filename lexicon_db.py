@@ -19,7 +19,7 @@ from weakref import finalize
 import pandas as pd
 from openpyxl import Workbook, load_workbook
 
-from cell_editing import render_delta, validate_line_height
+from cell_editing import ETYMON_TEXT_COLOR, render_delta, validate_line_height
 from df_search import COLUMN_ORDER, LABEL_ORDER
 from text_normalization import remove_diacritics
 
@@ -449,7 +449,8 @@ class LexiconDB:
     def _insert_row(self, etimon, row_type, number, position, text):
         if not isinstance(text,str) or not text.strip():
             raise ValueError(_('Enter text before creating an entry.'))
-        html, plaintext = render_delta([{'insert':text+'\n'}])
+        html, plaintext = render_delta([{'insert':text+'\n'}],
+                                       default_color=ETYMON_TEXT_COLOR if row_type['is_etymon'] else None)
         donor = self.connection.execute('''SELECT * FROM row_metadata WHERE row_type_id=?
             ORDER BY etimon_number=? DESC,sheet_row DESC LIMIT 1''', (row_type['id'],etimon)).fetchone()
         style_row = (donor['source_row'] or donor['style_row']) if donor else None
@@ -557,7 +558,9 @@ class LexiconDB:
             else:
                 self._assert_not_editing(current['row_id'],current['column_id'])
             height = validate_line_height(line_height if line_height_provided else current['line_height'])
-            html, plaintext = render_delta(ops,line_height=height)
+            row_type = self.row_type(*key[:3])
+            html, plaintext = render_delta(ops,line_height=height,
+                                           default_color=ETYMON_TEXT_COLOR if row_type['is_etymon'] else None)
             self._map_column(current['column_id'])
             if current['id'] is None:
                 row = self.connection.execute('SELECT source_row,background_color FROM row_metadata WHERE id=?',(current['row_id'],)).fetchone()

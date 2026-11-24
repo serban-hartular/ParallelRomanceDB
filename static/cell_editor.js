@@ -153,6 +153,9 @@
     if (source.firstElementChild?.tagName === "DIV") source.firstElementChild.style.backgroundColor = "";
     quill.setContents(quill.clipboard.convert({ html: source.innerHTML }), "silent");
     quill.root.style.lineHeight = String(currentLineHeight);
+    // Inherit the row's default text color without coloring editor controls.
+    // Explicit run colors continue to override it; the picker default restores it.
+    quill.root.style.color = cellStyle.color;
     const initial = JSON.stringify(quill.getContents());
     quill.history.clear();
     quill.root.setAttribute("aria-label", t("Cell contents"));

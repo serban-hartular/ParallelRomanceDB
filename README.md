@@ -764,6 +764,11 @@ The toolbar supports bold, italics, underline, strikethrough, sub/superscript,
 text colors, and text highlights. Imported font families/sizes are retained
 where supported by Quill; saving an edited cell converts that cell's formatting
 to Quill's supported formats (for example, double underline becomes underline).
+Content cells in etymon-marker rows default to plain red (`#FF0000`), including
+new etymons, empty-cell typing, and the text-color picker's default/reset option.
+Explicit text colors, including blue warning text, take precedence. Saved default
+red text retains that color in Excel exports; other row types keep their usual
+default text color. Imported explicit colors are preserved.
 Workbook cell and label background fills remain separate and unchanged.
 There are no images, links, or embedded HTML in edited content. The server
 validates text/format operations and creates escaped HTML itself.

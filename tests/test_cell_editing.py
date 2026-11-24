@@ -74,6 +74,25 @@ class CellEditingTests(unittest.TestCase):
         self.assertIn('<div', original)
         self.assertNotIn('<mark', original)
 
+    def test_etymon_default_red_applies_to_display_and_saves_but_keeps_explicit_colors(self):
+        payload = self.payload()
+        self.assertEqual(payload['rows'][0]['default_text_color'], '#FF0000')
+        self.assertIsNone(payload['rows'][1]['default_text_color'])
+        response = self.client.get('/?plaintext=1')
+        self.assertIn('color: #FF0000;', response.get_data(as_text=True))
+        self.assertEqual(Page(response).payload['rows'][0]['default_text_color'], '#FF0000')
+        self.assertEqual(self.save(payload, [
+            {'insert': 'default red '},
+            {'insert': 'explicit blue', 'attributes': {'color': '#0000FF'}},
+            {'insert': '\n'},
+        ]).status_code, 200)
+        saved = self.editor(self.payload())['html']
+        self.assertIn('white-space: pre-wrap; color: #FF0000', saved)
+        self.assertIn('<span style="color: #0000FF">explicit blue</span>', saved)
+        self.assertEqual(self.save(self.payload(), [{'insert': 'ordinary sense\n'}], row=1).status_code, 200)
+        self.assertNotIn('color: #FF0000', self.editor(self.payload(), row=1)['html'])
+        self.assertEqual(sha256(self.path.read_bytes()).digest(), self.original)
+
     def test_empty_cell_can_be_filled_and_cleared_without_changing_row_identity(self):
         payload = self.payload()
         row = next(i for i, item in enumerate(payload['rows']) if item['label'] == 'SENSURI DE BAZĂ')

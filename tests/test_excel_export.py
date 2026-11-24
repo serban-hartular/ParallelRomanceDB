@@ -43,7 +43,7 @@ class ExcelRunTests(unittest.TestCase):
         cell = xml.find('.//s:c[@r="B2"]', ns)
         return book.active['B2'], cell, ns
 
-    def test_added_text_uses_editor_defaults_instead_of_original_red_font(self):
+    def test_added_text_uses_etymon_red_default_and_preserves_explicit_run_colors(self):
         cell, xml, ns = self.export([
             {'insert': 'red', 'attributes': {'color': '#ff0000', 'font': 'Times New Roman', 'size': '11pt'}},
             {'insert': '\nnew default text'},
@@ -53,7 +53,7 @@ class ExcelRunTests(unittest.TestCase):
         self.assertEqual(str(cell.value), 'red\nnew default text blue')
         self.assertEqual(cell.value[0].font.color.rgb, 'FFFF0000')
         default = cell.value[1].font
-        self.assertEqual(default.color.rgb, 'FF253B35')
+        self.assertEqual(default.color.rgb, 'FFFF0000')
         self.assertEqual(default.rFont, 'Segoe UI')
         self.assertEqual(default.sz, 9)
         self.assertFalse(default.b)
@@ -69,6 +69,13 @@ class ExcelRunTests(unittest.TestCase):
             for name, setting in [('b', '0'), ('i', '0'), ('strike', '0'),
                                   ('u', 'none'), ('vertAlign', 'baseline')]:
                 self.assertEqual(properties.find(f's:{name}', ns).get('val'), setting)
+
+    def test_non_etymon_rows_keep_the_normal_editor_default_color(self):
+        self.store.add_row(1, 'SENSURI DE BAZĂ', 'ordinary sense')
+        book = load_workbook(BytesIO(workbook_bytes(self.store)), rich_text=True)
+        self.addCleanup(book.close)
+        cell = next(cell for row in book.active for cell in row if str(cell.value) == 'ordinary sense')
+        self.assertEqual(cell.value[0].font.color.rgb, 'FF253B35')
 
     def test_newline_and_space_only_runs_have_explicit_whitespace_preservation(self):
         text = ' red\n\n\t  blue  \n'
