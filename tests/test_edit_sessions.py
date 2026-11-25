@@ -285,7 +285,7 @@ class CellLeaseTests(unittest.TestCase):
         self.store.connection.execute('UPDATE dataset SET schema_version=5')
         reopened = LexiconDB(self.path)
         self.addCleanup(reopened.close)
-        self.assertEqual(reopened.metadata['schema_version'],7)
+        self.assertEqual(reopened.metadata['schema_version'],8)
         self.assertEqual(reopened.cell(self.key),original)
         migrated = reopened.edit_history()
         self.assertEqual(len(migrated),len(records))

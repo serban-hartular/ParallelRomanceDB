@@ -4,6 +4,7 @@
   const {t, fetch:localizedFetch, error:interfaceError, message:errorMessage} = window.XLDBI18n;
 
   const preferences = new Map();
+  const plainSorts = new Map();
   let active = null;
   let scrollbars = null;
   let resultsScrollbars = null;
@@ -153,7 +154,14 @@
   }
 
   async function revealSearchMatch(instance) {
-    const target = instance.payload.first_match;
+    let target = instance.payload.first_match;
+    if (instance.payload.collection_type === 'plain') {
+      target = null;
+      for (const row of instance.table.getRows('active')) {
+        const field = instance.payload.columns.find(c => row.getData().highlights?.[c.field]);
+        if (field) { target = {row:row.getIndex(),field:field.field}; break; }
+      }
+    }
     if (!target) return;
     const row = instance.table.getRow(target.row);
     const column = instance.table.getColumn(target.field);
@@ -181,9 +189,9 @@
     const rowIndex = payload.rows.findIndex(row => row.id === payload.first_match.row);
     const columnIndex = payload.columns.findIndex(column => column.field === payload.first_match.field);
     const row = table?.tBodies[0]?.rows[rowIndex];
-    const cell = row?.cells[columnIndex + 2];
+    const cell = row?.cells[columnIndex + (payload.collection_type === 'plain' ? 0 : 2)];
     if (!cell || columnIndex < 0) return;
-    const frozenWidth = row.cells[0].offsetWidth + row.cells[1].offsetWidth;
+    const frozenWidth = payload.collection_type === 'plain' ? 0 : row.cells[0].offsetWidth + row.cells[1].offsetWidth;
     scrollToMatch(workspace.querySelector('.table-fallback'),
       cell.querySelector('mark.search-highlight'), frozenWidth, table.tHead.offsetHeight);
   }
@@ -318,7 +326,7 @@
           scrollbars?.schedule();
           if (saved) {
             instance.editScroll = {...scrollPosition,etimon:payload.etimon};
-            htmx.ajax('GET',`${payload.urls.index}?etimon=${payload.etimon}`, {
+            htmx.ajax('GET',payload.collection_type === 'plain' ? payload.urls.index : `${payload.urls.index}?etimon=${payload.etimon}`, {
               target:'#workspace',swap:'outerHTML',source:document.body,
             }).catch(() => { instance.editScroll = null; });
           } else if (livePending) scheduleLiveCheck(0);
@@ -369,7 +377,7 @@
 
   function fieldKey(instance, field) {
     const column = instance.payload.columns.find(item => item.field === field);
-    return column ? `content:${column.title}` : `meta:${field}`;
+    return column ? `content:${column.id ?? column.title}` : `meta:${field}`;
   }
 
   function saveColumn(instance, column) {
@@ -477,6 +485,25 @@
         },
       })),
     ];
+    if (instance.payload.collection_type === 'plain') {
+      definitions.splice(0, 2);
+      definitions.forEach(definition => {
+        definition.sorter = (a,b,aRow,bRow) => {
+          const field = definition.field;
+          const left = aRow.getData().sort_values[field] || '';
+          const right = bRow.getData().sort_values[field] || '';
+          return left < right ? -1 : left > right ? 1 : 0;
+        };
+      });
+      if (instance.payload.edit_mode) definitions.push({title:'',field:'row_actions',width:115,minWidth:100,
+        formatter(cell) {
+          const row = cell.getRow().getData();
+          const button = document.createElement('button');
+          button.type = 'button'; button.className = 'delete-entry delete-row';
+          button.dataset.deleteRow = row.delete_token; button.dataset.rowNumber = row.label_number;
+          button.textContent = t('Delete row'); return button;
+        }});
+    }
     return definitions.map(definition => {
       const saved = instance.settings.columns[fieldKey(instance, definition.field)] || {};
       const width = Number(saved.width);
@@ -586,7 +613,7 @@
     document.querySelectorAll('[data-editor-identity], [data-sign-out], [data-change-editor]').forEach(element => {
       element.hidden = !payload.auth.authenticated;
     });
-    document.querySelector('[data-add-etymon]').hidden = !payload.edit_mode;
+    document.querySelector('[data-add-etymon]').hidden = !payload.edit_mode || payload.collection_type === 'plain';
     document.querySelectorAll('[data-language-switch]').forEach(link => {
       const next = new URL(payload.urls.index, window.location.href);
       next.search = new URLSearchParams({search:'1', q:payload.criteria.query,
@@ -600,7 +627,7 @@
       url.searchParams.set('next', next.pathname + next.search);
       link.href = url.href;
     });
-    document.querySelector('.collection-count').textContent = t("Etymons in the collection: {count}", {count:payload.total});
+    document.querySelector('.collection-count').textContent = t(payload.collection_type === 'plain' ? "Rows in the collection: {count}" : "Etymons in the collection: {count}", {count:payload.total});
     document.title = payload.title;
     const chooser = document.getElementById('collection-select');
     if (chooser) {
@@ -617,7 +644,7 @@
     const source = brand.querySelector('span');
     source.textContent = payload.collection_name;
     source.title = source.textContent;
-    brand.setAttribute('aria-label', t('Parallel Words, {source}, show all etymons', {source:payload.collection_name}));
+    brand.setAttribute('aria-label', t(payload.collection_type === 'plain' ? 'Parallel Words, {source}, show all rows' : 'Parallel Words, {source}, show all etymons', {source:payload.collection_name}));
     brand.href = `${payload.urls.index}?reset=1`;
     brand.setAttribute('hx-get', brand.getAttribute('href'));
     document.querySelector('[data-export-excel]').href = `${payload.urls.export}?choose=1`;
@@ -698,6 +725,15 @@
         instance.signature = signature;
       }
       if (!isNew || reset) await instance.table.replaceData(payload.rows);
+      if (payload.collection_type === 'plain') {
+        const sort = plainSorts.get(payload.dataset);
+        const valid = sort && payload.columns.some(c => c.field === sort.field);
+        if (valid) instance.table.setSort(sort.field, sort.dir);
+        else { instance.table.clearSort(); plainSorts.delete(payload.dataset); }
+        const chooser = workspace.querySelector('[data-plain-sort]');
+        if (chooser) chooser.value = valid ? sort.field : '';
+        workspace.querySelector('[data-sort-direction]').value = valid ? sort.dir : 'asc';
+      }
       element.closest(".detail-panel").classList.add("grid-active");
       // The preserved element has just moved into the new workspace.
       instance.table.redraw(true);
@@ -751,6 +787,7 @@
   }
 
   function syncResultsPanel(workspace) {
+    if (!workspace.querySelector("#results-panel")) return;
     workspace.classList.add("results-ready");
     workspace.classList.toggle("results-hidden", resultsHidden);
     workspace.querySelector("#results-panel").hidden = resultsHidden;
@@ -903,7 +940,8 @@
       dialog.querySelector('form').reset();
       dialog.querySelector('[type="submit"]').disabled = true;
       dialog.querySelector('.deletion-error').textContent = '';
-      dialog.querySelector('#delete-entry-description').textContent = deletionTarget.row
+      dialog.querySelector('#delete-entry-description').textContent = payload.collection_type === 'plain'
+        ? t('Delete row #{number}?', {number:deletion.dataset.rowNumber}) : deletionTarget.row
         ? t("Delete {label} #{number} from etymon {etymon}: {name}?", {label:deletion.dataset.rowLabel, number:deletion.dataset.rowNumber, etymon:payload.etimon, name:payload.etymon_name})
         : t("Delete etymon {etymon}: {name}, including ALL its rows?", {etymon:payload.etimon, name:payload.etymon_name});
       dialog.showModal();
@@ -1064,6 +1102,81 @@
     event.target.querySelector('form').reset();
   });
 
+
+  function updateColumnForm() {
+    const form = document.getElementById('column-form');
+    if (!form) return;
+    const operation = form.elements.operation.value;
+    form.querySelector('[data-column-target]').hidden = operation === 'append';
+    form.querySelector('[data-column-name]').hidden = !['append','rename'].includes(operation);
+    form.querySelector('[data-column-position]').hidden = operation !== 'reorder';
+    form.querySelector('[data-column-delete-warning]').hidden = operation !== 'delete';
+    form.elements.name.required = ['append','rename'].includes(operation);
+    form.elements.confirmation.required = operation === 'delete';
+    if (operation === 'rename') {
+      form.elements.name.value = form.elements.column_id.selectedOptions[0]?.textContent || '';
+    }
+  }
+  document.addEventListener('change', event => {
+    if (event.target.matches('[data-plain-sort], [data-sort-direction]') && active) {
+      if (editing()) { window.XLDBCellEditor.focus(); return; }
+      const workspace = document.getElementById('workspace');
+      const field = workspace.querySelector('[data-plain-sort]').value;
+      const dir = workspace.querySelector('[data-sort-direction]').value;
+      if (field) { plainSorts.set(active.payload.dataset,{field,dir}); active.table.setSort(field,dir); }
+      else { plainSorts.delete(active.payload.dataset); active.table.clearSort(); }
+      revealSearchMatch(active);
+    }
+    if (event.target.closest('#column-form') && event.target.matches('[name="operation"], [name="column_id"]')) updateColumnForm();
+  });
+  let columnTarget = null;
+  document.addEventListener('click', event => {
+    if (event.target.closest('[data-cancel-columns]') && !mutationBusy) document.getElementById('column-dialog').close();
+    if (!event.target.closest('[data-manage-columns]')) return;
+    if (editing()) { showError(t('Close all cell editors in this collection before changing columns.')); window.XLDBCellEditor.focus(); return; }
+    if (mutationBusy || workspaceBusy || active?.updating) return;
+    columnTarget = viewPayload;
+    const dialog = document.getElementById('column-dialog');
+    const form = dialog.querySelector('form'); form.reset();
+    for (const name of ['column_id','position']) {
+      form.elements[name].replaceChildren(...columnTarget.columns.map((column,index) => {
+        const option = document.createElement('option');
+        option.value = name === 'column_id' ? column.id : index;
+        option.textContent = name === 'column_id' ? column.title : String(index+1);
+        return option;
+      }));
+    }
+    form.querySelector('.column-error').textContent = '';
+    updateColumnForm(); dialog.showModal();
+  });
+  document.addEventListener('submit', async event => {
+    if (event.target.id !== 'column-form') return;
+    event.preventDefault();
+    if (mutationBusy || !columnTarget) return;
+    const form = event.target, payload = columnTarget;
+    const operation = form.elements.operation.value;
+    const column_id = Number(form.elements.column_id.value);
+    let order = payload.columns.map(c => c.id);
+    if (operation === 'reorder') {
+      order = order.filter(id => id !== column_id);
+      order.splice(Number(form.elements.position.value),0,column_id);
+    }
+    const body = {operation,column_id,order,name:form.elements.name.value,
+      confirmation:form.elements.confirmation.value,version:payload.structure_version,content_version:payload.content_version};
+    mutationBusy = true; form.querySelector('[type="submit"]').disabled = true;
+    try {
+      const response = await localizedFetch(payload.urls.columns,{method:'POST',
+        headers:{'Content-Type':'application/json','X-CSRF-Token':payload.csrf,'X-Editor-Session':payload.auth.identity},
+        body:JSON.stringify(body)});
+      const result = await response.json();
+      if (!response.ok) throw interfaceError(result.error || t('Could not update the collection.'));
+      document.getElementById('column-dialog').close();
+      await refreshWorkspace(payload);
+    } catch (error) {
+      form.querySelector('.column-error').textContent = errorMessage(error,'Could not reach the server. Please try again.');
+    } finally { mutationBusy = false; form.querySelector('[type="submit"]').disabled = false; }
+  });
+
   async function changeEntries(button) {
     const payload = JSON.parse(document.querySelector('.workspace-data').textContent);
     const mode = button.matches('[data-toggle-edit]');
@@ -1073,6 +1186,7 @@
       etimon: payload.etimon, label: button.dataset.rowLabel,
     } : {};
     if (!mode) body.text = document.getElementById('create-entry-text').value;
+    if (!mode && payload.collection_type === 'plain') body.version = payload.structure_version;
     mutationBusy = true;
     button.disabled = true;
     try {
@@ -1123,7 +1237,7 @@
     if (event.target.closest('[data-cancel-entry]') && !mutationBusy) document.getElementById('create-entry-dialog').close();
   });
   document.addEventListener('cancel', event => {
-    if (['create-entry-dialog', 'delete-entry-dialog', 'editor-login-dialog'].includes(event.target.id) && mutationBusy) event.preventDefault();
+    if (['create-entry-dialog', 'delete-entry-dialog', 'editor-login-dialog','column-dialog'].includes(event.target.id) && mutationBusy) event.preventDefault();
   }, true);
 
   document.addEventListener('input', event => {

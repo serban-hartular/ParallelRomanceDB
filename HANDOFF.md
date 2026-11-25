@@ -1,8 +1,8 @@
 # XLDB development handoff
 
-Updated 2026-11-24: etymon default red text added, remote systemd setup confirmed,
-and etymon color cleanup tool added; plain-table requirements agreed,
-but plain-table implementation has not started.
+Updated 2026-11-25: plain-table collections implemented alongside etymon tables,
+including schema-8 migration, editing/search/sort, shared columns, irreversible
+column cleanup, administration, and text-only single/mixed Excel exports.
 User acceptance testing of existing features remains incomplete.
 Workspace: `/home/hartular/Lingv/XLDB`. User-facing name: **Parallel Words**.
 Read `README.md` first, and `DEPLOYMENT.md` before deployment work.
@@ -11,14 +11,14 @@ Read `README.md` first, and `DEPLOYMENT.md` before deployment work.
 
 MANUAL_TESTING.md currently marks **T01–T16 and T81–T82 complete**; preserve
 these user checkbox marks. Details (browser/date/environment) have not been
-entered in its result table. The other **80 of 98 tasks remain unchecked and
+entered in its result table. The other **88 of 106 tasks remain unchecked and
 pending**, including all administrator tasks T60–T80, language tasks T85–T90,
-collection-name tasks T91–T93, and search-mode tasks T94–T98. Agent-run automated tests and screenshot reviews do not
+collection-name tasks T91–T93, search-mode tasks T94–T98, and plain-table tasks T99–T106. Agent-run automated tests and screenshot reviews do not
 complete user acceptance tasks.
 
-The latest full Python verification passed 270 tests before the first-match
-scrolling change. The current scrolling feature passed 44 focused Python tests
-and 16 browser check groups; its milestone below records the scope.
+The latest disposable full Python verification passed 304 tests. Final focused
+checks and browser groups are recorded in the plain-table milestone below.
+The earlier scrolling feature passed 44 focused tests and 16 browser groups.
 Scrollbar and JavaScript syntax checks also passed. Browser verification details
 are recorded in the milestones below. Real Excel
 desktop checks, the full manual two-user workflows, and the latest remote
@@ -30,12 +30,96 @@ checklist. The user reports the remote systemd service now works using
 administrator-password setup, and deployment of the new default-red text change
 remain unconfirmed. The agent has not accessed/deployed remotely or set real credentials.
 
-The next major implementation task is the agreed plain-table collection type below.
-The initial handoff preparation changed documentation only; the user then requested
-the separate etymon color maintenance script described next. No plain-table code,
-schema migration, or tests have been implemented. Preserve the working tree, the
-user's translation edits, and existing manual acceptance marks. The Git working
-tree was clean before the initial handoff documentation edits.
+The agreed plain-table feature is implemented in the current working tree;
+the original requirements below remain its implementation contract. Preserve the
+user's translations, `paste_this.txt`, and all existing manual acceptance marks.
+Only `paste_this.txt` was untracked at the start of this implementation. No real
+collections, source workbooks, credentials, remote deployment, commit, or push
+were changed by this work.
+
+**Plain-table implementation (2026-11-25)**
+
+- Collection schema **8** stores `dataset.collection_type` (`etymon`/`plain`)
+  and `structure_revision`; catalog/access schemas remain 2. Existing schemas
+  4–7 upgrade without reimport; 1–3 remain rejected. `collection_schema.py`
+  transactionally rebuilds the constrained definitions/row/Trash/history tables,
+  preserving IDs/data/template/history, then recreates the shared view, indexes,
+  and content-version triggers and checks foreign keys. Real old schema-7 code
+  from HEAD was used on a disposable database to verify cells, active leases,
+  history, Trash, workbook, and export remain identical through migration.
+- Plain rows use `row_metadata` with NULL etymon and row-type membership, their
+  own stable number and stored order; there is no dummy etymon or row category.
+  Column IDs use AUTOINCREMENT so a deleted ID cannot be reused. Nullable
+  etymon-aware storage/lease predicates use SQL `IS`, preserving etymon behavior.
+  Empty plain collections start with one ordinary `Cuvânt` column.
+- `plain_table.py` owns plain import, row append, structural operations, and
+  selected-sheet packaging. Only headed columns/nonempty included rows import;
+  any merged cell or exact duplicate header aborts. Rich font runs, text,
+  spaces, and newlines survive; backgrounds are ignored. Formulas become text.
+  `read_plain()` reports coordinates, and admin review lists formula coordinates
+  for every worksheet before submission, including without JavaScript. Formula
+  warnings do not block import; CLI creation prints them to stderr. CLI uses `--type plain`
+  on `manage_collections.py create`; catalog/Python creation accepts
+  `collection_type='plain'`. Existing defaults remain etymon.
+- `plain_workspace.py` and `_plain_workspace.html` reuse the shared grid, Quill,
+  auth/attribution/CSRF, leases, rich/plain display, regex/diacritic highlighting,
+  first-match scrolling, layouts, row Trash/history, and live updates. Search
+  hides nonmatching rows. Sort controls use casefolded text in the browser only;
+  Stored order clears sorting. Sort persists during search/live refresh in that
+  page, and resets on full navigation/reload. All plain cells are editable.
+- Add row appends to stored order and initializes the first stored column.
+  Its dialog carries `structure_version` so a concurrent column change cannot
+  redirect its initial text. Manage columns appends at right, renames, moves to
+  a selected shared position, and permanently deletes with the exact DELETE
+  confirmation and an explicit irreversible warning. Header names are nonblank,
+  unique, and bounded. Surviving identities remain stable. Column changes require
+  the opening editor identity, structure version, current content version, and
+  no active cell lease anywhere in that collection. Other collections do not
+  block them. All row generations advance to invalidate stale drafts/deletes;
+  content versions notify other browsers. Structural changes commit atomically.
+- Permanent deletion removes that column's cells in active AND trashed rows,
+  its direct edit/lease/column audit records, and its cells from retained
+  add/delete/restore snapshots. Unrelated history remains. A minimal deletion
+  event stores name/editor/time with no content and no dangling column FK.
+  Restoring a row never reads deleted snapshot data back into cells. New columns
+  cannot reuse removed IDs. Template or SQL failures roll the entire purge back.
+- Plain templates retain an empty selected sheet; SQLite is the only retained
+  selected-sheet content. Packaging removes its unused shared strings and its
+  private worksheet dependencies/comments while preserving other sheets and
+  shared dependencies. A purge repeats this scrub defensively. Original external
+  workbook files and external backups are untouched. This is application-level
+  removal; there is no storage-level secure erasure or new collection/etymon purge.
+- Single exports rebuild the selected sheet from all active rows in stored order
+  and shared column order, preserving unrelated sheets. Every cell, including
+  headers/blanks/formula/numeric-looking strings, is inline text with the Excel
+  text format; rich font runs, wrapping, and multiline heights are written.
+  Mixed plain/etymon combined export uses the existing package merger. Search,
+  view sorting, and hidden columns never restrict exported data. Selected-sheet
+  formulas/comments/layout relationships are deliberately not carried into the
+  plain sheet. No-op byte-identical exports remain an etymon-only contract.
+- Administration type selection/import review/create and lifecycle operations
+  work without JavaScript. Plain Trash/history/editor pages use row/column
+  terminology. Romanian remains default. New messages are appended to
+  `translations.json`; all preexisting translation values are preserved.
+  Manual tasks T99–T106 are added unchecked; no existing checkbox is changed.
+  `normalize_etymon_colors.py` now accepts schema-7/8 etymon collections and
+  explicitly refuses plain tables.
+- Verification: the disposable full-source snapshot
+  `/tmp/xldb-plain-full-idddwzih` passed **304 Python tests**, using only generated
+  databases/workbooks and the read-only historical fixture from
+  `e3112e5:db/example.xlsx`. After final import/dialog/template refinements, **68** focused plain-table,
+  localization, CLI, color-cleanup, and administrator-collection tests passed,
+  including 20 plain-table tests. Six new plain-browser
+  groups, all 17 existing etymon editor groups, and all eight existing live-update
+  browser groups passed. Four translation helper and six scrollbar tests,
+  JavaScript syntax checks, and dependency validation passed. Shared-string and
+  private-comment template cleanup checks passed; unrelated sheets and their
+  comments remain intact. These checks do
+  not constitute user acceptance or actual desktop Excel/remote HTTPS validation.
+- Deployment documentation is updated for schema 8 and the new modules/assets.
+  Stop/back up/update/restart/reload when the user deploys. No additional
+  dependency, proxy setting, or service is needed. This agent has not deployed
+  remotely and has not opened or migrated real local collections.
 
 **Etymon-row default text color (2026-11-24)**
 
@@ -104,9 +188,8 @@ their instruction.
 - Refuses unexpired active cell editors, nonexistent databases, and unsupported
   schemas. Close/cancel editors, stop the app before applying, restart afterward,
   and reload browsers to discard cached empty-cell backgrounds. The tool performs
-  no migrations and currently supports collection schema 7 only. When implementing
-  plain-table schema changes, adapt this utility for migrated **etymon** collections
-  as needed while continuing to exclude plain tables.
+  no migrations. It supported schema 7 at this milestone and now also accepts
+  migrated schema-8 **etymon** collections, while continuing to exclude plain tables.
 - Patches only the stored template's selected worksheet and styles XML, preserving
   unrelated ZIP members/sheets. Shared rich strings are cloned per targeted cell
   before recoloring. It changes no original workbook files or credentials.
@@ -123,13 +206,11 @@ their instruction.
   automated results, not user acceptance. Real data and manual checkmarks remain
   untouched.
 
-**Pending plain-table implementation (agreed 2026-11-24)**
+**Plain-table requirements (agreed 2026-11-24; implemented 2026-11-25)**
 
-The user has finished clarifying this feature and requested a handoff before
-implementation. No further product questions are currently blocking work.
-The following requirements describe new behavior, not capabilities already
-present in the application. Historical test results below cover existing features
-only. No actual plain-table workbook has been supplied or imported in this chat.
+The following agreed requirements are retained as the implementation contract.
+The 2026-11-25 milestone above records the resulting implementation and automated
+verification. No real user plain-table workbook was imported during development.
 
 Scope and shared behavior:
 
@@ -266,15 +347,14 @@ Suggested implementation and verification path:
 **Copy into the next chat**
 
 > Continue Parallel Words in `/home/hartular/Lingv/XLDB`. Read README.md and
-> HANDOFF.md first, especially “Pending plain-table implementation (agreed
-> 2026-11-24)”. Inspect Git status and preserve all existing changes. Implement
-> the agreed plain-table collection type alongside existing etymon tables,
-> including permanent column deletion with history/snapshot/template cleanup.
-> The requirements are agreed but implementation has not started. Preserve
-> translations and manual acceptance marks. Test only with disposable databases
-> and workbooks; read DEPLOYMENT.md before deployment work.
-> The etymon color cleanup script is already implemented; preserve it and adapt
-> its schema/type checks if the new plain-table migration requires that.
+> HANDOFF.md, especially the 2026-11-25 plain-table milestone and the original
+> agreed requirements. Plain tables and schema-8 migration are implemented in the
+> working tree alongside etymon tables, including permanent column deletion with
+> cell/history/snapshot/template cleanup. Preserve current changes, translations,
+> `paste_this.txt`, and existing manual acceptance marks. Tests use disposable
+> data only; real local/remote collections have not been modified by this work.
+> Read DEPLOYMENT.md before deployment. User acceptance remains pending for
+> 88 of 106 tasks, including the new T99–T106 plain-table checks.
 
 **Implemented application reference (before plain-table work)**
 
@@ -1162,12 +1242,12 @@ may be affected by that helper's openpyxl conversion.
 
 **Verification and environment**
 
-User manual acceptance: **T01–T16 and T81–T82 checked; 80 of 98 tasks pending**,
+User manual acceptance: **T01–T16 and T81–T82 checked; 88 of 106 tasks pending**,
 including all administrator, localization, collection-name, and new search-mode tasks. The checks below are agent-run and do
 not change user acceptance status.
 
-Latest full Python verification: 270 tests passed in the disposable snapshot
-`/tmp/xldb-regex-full-254pxq9q`, using the project's Python at
+Latest full Python verification: 304 tests passed in the disposable snapshot
+`/tmp/xldb-plain-full-idddwzih`, using the project's Python at
 `/home/hartular/Lingv/XLDB/.venv/bin/python`. After the final escaped-Unicode
 literal refinement, the focused search/highlighting/localization subset passed
 34 tests. The legacy `db/example.xlsx` fixture was recovered read-only from
@@ -1219,11 +1299,11 @@ access DB/password setup as documented, with its directory writable by the servi
 
 **Next work, when requested**
 
-The agreed next development task is the plain-table implementation specified
-near the top of this handoff. Preparation of this handoff did not begin that
-implementation. The existing MANUAL_TESTING.md acceptance pass remains pending,
+The plain-table implementation is recorded near the top of this handoff.
+Next work is user acceptance, investigating any reported failures, and deployment
+only when requested. The existing MANUAL_TESTING.md acceptance pass remains pending,
 including T60–T80 for administration, T83–T84 for export, T85–T90 for language,
-T91–T93 for collection names, and T94–T98 for search modes. Preserve existing
+T91–T93 for collection names, T94–T98 for search, and T99–T106 for plain tables. Preserve existing
 checkboxes and help with reported failures when asked; do not infer completion.
 
 Authentication, attribution, live cell coordination, automatic content refresh,

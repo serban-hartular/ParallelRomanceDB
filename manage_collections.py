@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import sqlite3
+import sys
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
@@ -20,6 +21,7 @@ def main(argv=None):
     create.add_argument('name')
     create.add_argument('--workbook', type=Path)
     create.add_argument('--sheet')
+    create.add_argument('--type', choices=('etymon','plain'), default='etymon', dest='collection_type')
     register = commands.add_parser('register', help='Register an existing collection using the new schema.')
     register.add_argument('name')
     register.add_argument('database', type=Path)
@@ -31,7 +33,11 @@ def main(argv=None):
                 for entry in catalog.collections():
                     print(f"{entry['id']} · {entry['name']} · {entry['database_path']}")
             else:
-                entry = (catalog.create(args.name,args.workbook,args.sheet) if args.command=='create'
+                if args.command=='create' and args.collection_type=='plain' and args.workbook:
+                    from plain_table import read_plain
+                    for warning in read_plain(args.workbook,args.sheet)['warnings']:
+                        print('Formula retained as literal text: '+warning,file=sys.stderr)
+                entry = (catalog.create(args.name,args.workbook,args.sheet,collection_type=args.collection_type) if args.command=='create'
                          else catalog.register(args.name,args.database))
                 print(f"{entry['id']} · {entry['name']} · {entry['database_path']}")
         finally:

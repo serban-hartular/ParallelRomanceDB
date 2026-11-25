@@ -15,14 +15,37 @@ unconfirmed. Read [HANDOFF.md](HANDOFF.md) for current contracts and
 [README.md](README.md) for import and collection commands.
 Use one application process while editor-token signing remains process-specific.
 
-Schema-4/5/6 collections upgrade automatically to schema 7, adding history/lifecycle
-fields and content versioning without changing existing content/IDs/Trash. The
+Schema-4/5/6/7 collections upgrade automatically to schema 8, adding collection
+type/structure metadata as well as earlier history/lifecycle/content-version
+fields without changing existing etymon content/IDs/Trash. The
 access database upgrades from schema 1 to 2 for administrator password-change
 audit events. The catalog upgrades additively from schema 1 to 2 for recoverable
 collection removal and collection-event attribution. Back up before updating.
 Schema versions 1–3 still require a fresh collection import; export saved edits
 with the previous version first if needed. Never replace the old files during
 reimport. Earlier edits cannot gain retroactive author names.
+
+The plain-table update (2026-11-25) needs the updated Python modules
+`collection_schema.py`, `plain_table.py`, and `plain_workspace.py`, plus the changed
+modules, templates, translations, and static assets. Stop the service, back up the
+catalog/access/all collection databases, update the code, then restart and reload
+open browser pages. First open upgrades each collection atomically to schema 8;
+existing collections remain etymon tables. Rolling back to older code requires
+restoring the corresponding pre-upgrade collection backups. Catalog/access
+schemas remain 2. No new dependency, Nginx listener, or background service is needed.
+The color maintenance utility accepts schema-7/8 etymon collections and excludes
+plain tables. The agent has not deployed this update remotely.
+
+Plain imports are selected explicitly in administration or with
+`manage_collections.py --catalog PATH create NAME --type plain [--workbook FILE --sheet NAME]`.
+Keep the scoped POST `/collections/<UUID>/columns` reachable with the existing
+cookies/CSRF headers. Authenticated editors can append/rename/reorder/permanently
+delete plain columns; any active cell lease in that collection blocks structural
+changes. Permanent deletion removes all column cells, its edit history and snapshot
+values, and selected-sheet template data, including cells belonging to trashed
+rows. Only the deletion name/editor/time audit remains. External files/backups are
+unchanged. Plain exports always write text and use stored order/all active rows,
+including when combined with etymon collections.
 
 Install `requirements.txt` into a virtual environment on the destination machine.
 After pulling this search update, install the new pinned `regex` dependency and
@@ -343,9 +366,9 @@ See [systemd's execution settings](https://www.freedesktop.org/software/systemd/
   with the service account's file permissions. Run `trash.py COLLECTION_DB list`
   or `restore ID` against the appropriate collection file. Never expose these
   scripts or databases through Nginx's document root.
-- Collection schema 7 records active editing and saved attribution together,
+- Collection schema 8 records active editing and saved attribution together,
   including start/contact/expiry/finish times, target IDs, and before/after snapshots.
-  Schemas 4/5/6 upgrade
+  Schemas 4/5/6/7 upgrade
   automatically; versions 1–3 require a fresh workbook import. History stays in
   its collection DB, separate from credentials/sessions in the access DB.
   Inspect locally with `history.py COLLECTION_DB [--etymon N] [--sessions] [--json]`.

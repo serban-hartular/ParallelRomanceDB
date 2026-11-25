@@ -364,9 +364,10 @@ def _connect(path, *, write=False):
 
 def _validate(connection):
     metadata = connection.execute('SELECT * FROM dataset').fetchall()
-    if len(metadata) != 1 or metadata[0]['schema_version'] != 7:
-        raise ValueError('Expected one schema-7 etymon collection. No migrations are performed.')
-    # Deliberately refuse a future plain-table schema until this tool is adapted.
+    if len(metadata) != 1 or metadata[0]['schema_version'] not in (7,8):
+        raise ValueError('Expected one schema-7/8 etymon collection. No migrations are performed.')
+    if metadata[0]['schema_version'] == 8 and metadata[0]['collection_type'] != 'etymon':
+        raise ValueError('This is not an etymon collection.')
     if not connection.execute('SELECT 1 FROM row_types WHERE is_etymon=1').fetchone():
         raise ValueError('This is not an etymon collection.')
     now = datetime.now(timezone.utc).isoformat()

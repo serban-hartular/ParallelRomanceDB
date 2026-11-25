@@ -2370,5 +2370,209 @@
   "← Previous": {
     "en": "← Previous",
     "ro": "← Precedenta"
+  },
+  "Use a nonblank column header of at most 200 characters.": {
+    "en": "Use a nonblank column header of at most 200 characters.",
+    "ro": "Folosiți un antet de coloană nevid, de cel mult 200 de caractere."
+  },
+  "Plain tables cannot contain merged cells: {sheet}.": {
+    "en": "Plain tables cannot contain merged cells: {sheet}.",
+    "ro": "Tabelele simple nu pot conține celule îmbinate: {sheet}."
+  },
+  "Duplicate column header: {name}.": {
+    "en": "Duplicate column header: {name}.",
+    "ro": "Antet de coloană duplicat: {name}."
+  },
+  "The plain table needs at least one headed column.": {
+    "en": "The plain table needs at least one headed column.",
+    "ro": "Tabelul simplu trebuie să aibă cel puțin o coloană cu antet."
+  },
+  "This operation requires a plain table.": {
+    "en": "This operation requires a plain table.",
+    "ro": "Această operațiune necesită un tabel simplu."
+  },
+  "This operation requires an etymon table.": {
+    "en": "This operation requires an etymon table.",
+    "ro": "Această operațiune necesită un tabel de etimoane."
+  },
+  "Add a column before adding a row.": {
+    "en": "Add a column before adding a row.",
+    "ro": "Adăugați o coloană înainte de a adăuga un rând."
+  },
+  "The table columns changed. Reload and try again.": {
+    "en": "The table columns changed. Reload and try again.",
+    "ro": "Coloanele tabelului s-au modificat. Reîncărcați și încercați din nou."
+  },
+  "Close all cell editors in this collection before changing columns.": {
+    "en": "Close all cell editors in this collection before changing columns.",
+    "ro": "Închideți toți editorii de celule din această colecție înainte de a modifica coloanele."
+  },
+  "Choose each column exactly once.": {
+    "en": "Choose each column exactly once.",
+    "ro": "Selectați fiecare coloană exact o dată."
+  },
+  "Unknown column operation.": {
+    "en": "Unknown column operation.",
+    "ro": "Operațiune necunoscută asupra coloanelor."
+  },
+  "Choose an etymon table or a plain table.": {
+    "en": "Choose an etymon table or a plain table.",
+    "ro": "Alegeți un tabel de etimoane sau un tabel simplu."
+  },
+  "The collection content changed. Reload and review the column change again.": {
+    "en": "The collection content changed. Reload and review the column change again.",
+    "ro": "Conținutul colecției s-a modificat. Reîncărcați și verificați din nou modificarea coloanei."
+  },
+  "Type DELETE to permanently delete this column and its data.": {
+    "en": "Type DELETE to permanently delete this column and its data.",
+    "ro": "Scrieți DELETE pentru a șterge definitiv această coloană și datele sale."
+  },
+  "Manage columns": {
+    "en": "Manage columns",
+    "ro": "Gestionează coloanele"
+  },
+  "Sort by": {
+    "en": "Sort by",
+    "ro": "Sortează după"
+  },
+  "Stored order": {
+    "en": "Stored order",
+    "ro": "Ordinea salvată"
+  },
+  "Sort direction": {
+    "en": "Sort direction",
+    "ro": "Direcția sortării"
+  },
+  "Ascending": {
+    "en": "Ascending",
+    "ro": "Crescător"
+  },
+  "Descending": {
+    "en": "Descending",
+    "ro": "Descrescător"
+  },
+  "Plain table": {
+    "en": "Plain table",
+    "ro": "Tabel simplu"
+  },
+  "Column changes are shared. Close all cell editors in this collection first.": {
+    "en": "Column changes are shared. Close all cell editors in this collection first.",
+    "ro": "Modificările coloanelor se aplică tuturor. Închideți mai întâi toți editorii de celule din această colecție."
+  },
+  "Operation": {
+    "en": "Operation",
+    "ro": "Operațiune"
+  },
+  "Append column": {
+    "en": "Append column",
+    "ro": "Adaugă coloană la sfârșit"
+  },
+  "Rename column": {
+    "en": "Rename column",
+    "ro": "Redenumește coloana"
+  },
+  "Move column": {
+    "en": "Move column",
+    "ro": "Mută coloana"
+  },
+  "Permanently delete column": {
+    "en": "Permanently delete column",
+    "ro": "Șterge definitiv coloana"
+  },
+  "Column": {
+    "en": "Column",
+    "ro": "Coloană"
+  },
+  "Column header": {
+    "en": "Column header",
+    "ro": "Antetul coloanei"
+  },
+  "Position": {
+    "en": "Position",
+    "ro": "Poziție"
+  },
+  "This permanently deletes the column, all its cells (including trashed rows), and its history. It cannot be recovered.": {
+    "en": "This permanently deletes the column, all its cells (including trashed rows), and its history. It cannot be recovered.",
+    "ro": "Această acțiune șterge definitiv coloana, toate celulele sale (inclusiv din rândurile aflate în Coș) și istoricul său. Nu poate fi recuperată."
+  },
+  "Apply": {
+    "en": "Apply",
+    "ro": "Aplică"
+  },
+  "Rows in the collection: {count}": {
+    "en": "Rows in the collection: {count}",
+    "ro": "Rânduri în colecție: {count}"
+  },
+  "Delete row #{number}?": {
+    "en": "Delete row #{number}?",
+    "ro": "Ștergeți rândul #{number}?"
+  },
+  "Collection created. It is ready for new rows.": {
+    "en": "Collection created. It is ready for new rows.",
+    "ro": "Colecția a fost creată. Puteți adăuga rânduri noi."
+  },
+  "Table type": {
+    "en": "Table type",
+    "ro": "Tipul tabelului"
+  },
+  "Etymon table": {
+    "en": "Etymon table",
+    "ro": "Tabel de etimoane"
+  },
+  "Plain tables use headed columns and ordinary rows. Unheaded columns and empty rows are ignored; merged cells are rejected. Background colors are ignored and formulas become literal text.": {
+    "en": "Plain tables use headed columns and ordinary rows. Unheaded columns and empty rows are ignored; merged cells are rejected. Background colors are ignored and formulas become literal text.",
+    "ro": "Tabelele simple folosesc coloane cu antet și rânduri obișnuite. Coloanele fără antet și rândurile goale sunt ignorate; celulele îmbinate sunt respinse. Culorile de fundal sunt ignorate, iar formulele devin text literal."
+  },
+  "Etymon tables start with the standard language columns and row types. Plain tables start with one editable column; add columns and rows in Edit mode.": {
+    "en": "Etymon tables start with the standard language columns and row types. Plain tables start with one editable column; add columns and rows in Edit mode.",
+    "ro": "Tabelele de etimoane pornesc de la coloanele de limbi și tipurile de rânduri standard. Tabelele simple pornesc de la o coloană editabilă; adăugați coloane și rânduri în modul editare."
+  },
+  "Review worksheet": {
+    "en": "Review worksheet",
+    "ro": "Verifică foaia de calcul"
+  },
+  "Column appended": {
+    "en": "Column appended",
+    "ro": "Coloană adăugată"
+  },
+  "Column renamed": {
+    "en": "Column renamed",
+    "ro": "Coloană redenumită"
+  },
+  "Columns reordered": {
+    "en": "Columns reordered",
+    "ro": "Coloane reordonate"
+  },
+  "Column permanently deleted": {
+    "en": "Column permanently deleted",
+    "ro": "Coloană ștearsă definitiv"
+  },
+  "{name} is editing row #{number}, column {column}.": {
+    "en": "{name} is editing row #{number}, column {column}.",
+    "ro": "{name} editează rândul #{number}, coloana {column}."
+  },
+  "Parallel Words, {source}, show all rows": {
+    "en": "Parallel Words, {source}, show all rows",
+    "ro": "Parallel Words, {source}, afișează toate rândurile"
+  },
+  "Search the table": {
+    "en": "Search the table",
+    "ro": "Caută în tabel"
+  },
+  "The row will disappear from the collection and Excel exports. An administrator can recover it from Trash.": {
+    "en": "The row will disappear from the collection and Excel exports. An administrator can recover it from Trash.",
+    "ro": "Rândul va dispărea din colecție și din exporturile Excel. Un administrator îl poate recupera din Coș."
+  },
+  "Worksheet imported as a plain table. Other worksheets are retained for export.": {
+    "en": "Worksheet imported as a plain table. Other worksheets are retained for export.",
+    "ro": "Foaia de calcul a fost importată ca tabel simplu. Celelalte foi sunt păstrate pentru export."
+  },
+  "This collection requires the new schema (version 8). Reimport the workbook into a new database; the old file is unchanged.": {
+    "en": "This collection requires the new schema (version 8). Reimport the workbook into a new database; the old file is unchanged.",
+    "ro": "Această colecție necesită noua schemă (versiunea 8). Reimportați registrul de calcul într-o bază de date nouă; fișierul vechi rămâne nemodificat."
+  },
+  "In plain tables, formulas become literal text. These warnings do not prevent import. Remove formulas upstream if needed.": {
+    "en": "In plain tables, formulas become literal text. These warnings do not prevent import. Remove formulas upstream if needed.",
+    "ro": "În tabelele simple, formulele devin text literal. Aceste avertismente nu împiedică importul. Eliminați formulele din fișierul sursă dacă este necesar."
   }
 }

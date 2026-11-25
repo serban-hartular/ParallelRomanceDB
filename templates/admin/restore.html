@@ -5,8 +5,8 @@
 {% if item.restored_at %}<p class="notice">{{ _("This item has already been recovered. No further recovery is needed.") }}</p>
 {% elif item.parent_deleted %}<p class="notice">{{ _("Restore the containing etymon first.") }}</p>{% if item.parent_id %}<p><a href="{{ url_for('admin.trash_item',collection_id=collection.id,trash_id=item.parent_id) }}">{{ _("View parent etymon →") }}</a></p>{% endif %}
 {% else %}
-<p>{{ _("Restore") }} {{ item.row_count }} {{ _("row(s) and") }} {{ item.cell_count }} {{ _("populated cell(s) in") }} <strong>{{ collection.name }}</strong>{{ _(", etymon") }} <strong>{{ item.etimon_number }} · {{ item.title }}</strong>?</p>
-{% if item.label %}<p>{{ _("Row:") }} <strong>{{ item.label }} #{{ item.label_number }}</strong>.</p>{% endif %}
+<p>{{ _("Restore") }} {{ item.row_count }} {{ _("row(s) and") }} {{ item.cell_count }} {{ _("populated cell(s) in") }} <strong>{{ collection.name }}</strong>{% if not plain_table %}{{ _(", etymon") }} <strong>{{ item.etimon_number }} · {{ item.title }}</strong>{% endif %}?</p>
+{% if item.label or plain_table %}<p>{{ _("Row:") }} <strong>{{ item.label }} #{{ item.label_number }}</strong>.</p>{% endif %}
 <p>{{ _("The original IDs, numbers, formatting, and backgrounds will be retained. The recovery will be recorded under") }} <strong>{{ administrator.name }}</strong>{{ _(". Rows deleted separately before this entry will remain in their own Trash items.") }}</p>
 <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="target" value="{{ target }}"><button type="submit">{{ _('Restore this row') if item.kind == 'row' else _('Restore this etymon') }}</button></form>
 {% endif %}

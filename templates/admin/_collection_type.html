@@ -1,0 +1,6 @@
+<label for="collection-type">{{ _('Table type') }}</label>
+<select id="collection-type" name="collection_type">
+  <option value="etymon"{% if collection_type != 'plain' %} selected{% endif %}>{{ _('Etymon table') }}</option>
+  <option value="plain"{% if collection_type == 'plain' %} selected{% endif %}>{{ _('Plain table') }}</option>
+</select>
+<p class="muted">{{ _('Plain tables use headed columns and ordinary rows. Unheaded columns and empty rows are ignored; merged cells are rejected. Background colors are ignored and formulas become literal text.') }}</p>

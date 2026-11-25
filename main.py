@@ -109,7 +109,7 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
 
     store = LocalProxy(lambda: g.lexicon_store)
     preferences = LocalProxy(lambda: g.collection_preferences)
-    scoped_endpoints = {'index','set_mode','add_row','add_etymon','save_cell','delete_entry','export_excel','begin_cell_edit','heartbeat_cell_edit','finish_cell_edit','content_changes'}
+    scoped_endpoints = {'index','set_mode','add_row','add_etymon','save_cell','delete_entry','export_excel','begin_cell_edit','heartbeat_cell_edit','finish_cell_edit','content_changes','change_columns'}
 
     @app.url_defaults
     def collection_urls(endpoint, values):
@@ -214,6 +214,17 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
             if entries:
                 return redirect(url_for('index',collection_id=entries[0]['id']))
             return render_template('collections_empty.html')
+        if store.is_plain:
+            from plain_workspace import context
+            values = context(store,preferences,g.editor,authorized(),editor_tokens,
+                {**app.config,'editor_configured':access.configured()},
+                getattr(g,'collection_name',store.metadata['sheet_name']),
+                [{'id':e['id'],'name':e['name'],'url':url_for('index',collection_id=e['id'])} for e in catalog.collections()] if catalog else [])
+            template = '_plain_workspace.html' if request.headers.get('HX-Request') == 'true' else 'index.html'
+            response = app.make_response(render_template(template,**values))
+            response.vary.add('HX-Request')
+            response.headers['Cache-Control'] = 'no-store'
+            return response
         live = request.args.get('live') == '1'
         # A background refresh describes this tab's view and never saves preferences.
         view_preferences = {'edit_mode':request.args.get('editing') == '1'} if live else preferences
@@ -475,7 +486,7 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
                 return {'error':_('Sign in to edit. Your edit login may have expired.'), 'authentication_required':True}, 401
             if request.endpoint not in {'set_mode','heartbeat_cell_edit','finish_cell_edit'} and not preferences.get('edit_mode', False):
                 return {'error': _('Switch to Edit mode before making changes.')}, 403
-            if request.endpoint in {'add_row','add_etymon'} and request.headers.get('X-Editor-Session') != g.editor['session_id']:
+            if request.endpoint in {'add_row','add_etymon','change_columns'} and request.headers.get('X-Editor-Session') != g.editor['session_id']:
                 return {'error':_('The editor changed. Close this dialog and reload before adding entries.')}, 409
             response = app.make_response(function(*args, **kwargs))
             response.headers['Cache-Control'] = 'no-store'
@@ -539,6 +550,17 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
     @mutation
     def add_row(collection_id=None):
         body = request.get_json(silent=True)
+        if store.is_plain:
+            try:
+                if not isinstance(body,dict):
+                    raise ValueError(_('Enter text before creating an entry.'))
+                if type(body.get('version')) is not int:
+                    raise EditConflict(_('The table columns changed. Reload and try again.'))
+                return store.append_plain_row(body.get('text'),structure_version=body['version'],actor=g.editor),201
+            except EditConflict as error:
+                return {'error':str(error)},409
+            except ValueError as error:
+                return {'error':str(error)},400
         if not isinstance(body, dict) or type(body.get('etimon')) is not int or not isinstance(body.get('label'), str):
             return {'error': _('Choose an etymon and row type.')}, 400
         try:
@@ -562,6 +584,27 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
         preferences.pop('search', None)
         preferences['etimon'] = result['etimon']
         return result, 201
+
+    @app.post('/columns')
+    @app.post('/collections/<collection_id>/columns')
+    @mutation
+    def change_columns(collection_id=None):
+        body = request.get_json(silent=True)
+        if not isinstance(body,dict):
+            return {'error':_('Unknown column operation.')},400
+        if not isinstance(body.get('content_version'),str):
+            return {'error':_('The collection content changed. Reload and review the column change again.')},409
+        if body.get('operation') == 'delete' and body.get('confirmation') != 'DELETE':
+            return {'error':_('Type DELETE to permanently delete this column and its data.')},400
+        try:
+            version = store.change_plain_columns(body.get('operation'),body.get('version'),
+                column_id=body.get('column_id'),name=body.get('name'),order=body.get('order'),
+                expected_content=body.get('content_version'),actor=g.editor)
+            return {'structure_version':version}
+        except EditConflict as error:
+            return {'error':str(error)},409
+        except ValueError as error:
+            return {'error':str(error)},400
 
     def editing_target(body):
         if not isinstance(body,dict) or not isinstance(body.get('token'),str):

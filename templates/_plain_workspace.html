@@ -1,0 +1,33 @@
+<div id="workspace" class="workspace plain-workspace" data-reveal-results="{{ 'true' if reveal_results else 'false' }}" style="--search-highlight-color: {{ highlight_color }};">
+  <script type="application/json" class="workspace-data">{{ grid_payload | tojson }}</script>
+  <div class="workspace-toolbar">
+    <h2 id="detail-heading">{{ _('Rows: {count}',count=table_rows|length) }}</h2>
+    <div class="workspace-tools">
+      {% if edit_mode %}<button type="button" data-add-row>{{ _('Add row') }}</button><button type="button" data-manage-columns>{{ _('Manage columns') }}</button>{% endif %}
+      <div class="display-options" role="group" aria-label="{{ _('Content display') }}">
+        <a href="{{ url_for('index',plaintext=0) }}" hx-get="{{ url_for('index',plaintext=0) }}"{% if not plaintext %} aria-current="true"{% endif %}>{{ _('Formatted') }}</a>
+        <a href="{{ url_for('index',plaintext=1) }}" hx-get="{{ url_for('index',plaintext=1) }}"{% if plaintext %} aria-current="true"{% endif %}>{{ _('Plain text') }}</a>
+      </div>
+      <details class="column-chooser"><summary>{{ _('Table columns') }}</summary><fieldset>
+        <legend class="visually-hidden">{{ _('Visible table columns') }}</legend>
+        <label class="all-columns"><input type="checkbox" data-grid-all checked> {{ _('All columns') }}</label>
+        {% for c in grid_columns %}<label><input type="checkbox" data-grid-field="{{ c.field }}" checked> {{ c.title }}</label>{% endfor %}
+      </fieldset></details>
+      <label>{{ _('Sort by') }} <select data-plain-sort><option value="">{{ _('Stored order') }}</option>{% for c in grid_columns %}<option value="{{ c.field }}">{{ c.title }}</option>{% endfor %}</select></label>
+      <select data-sort-direction aria-label="{{ _('Sort direction') }}"><option value="asc">{{ _('Ascending') }}</option><option value="desc">{{ _('Descending') }}</option></select>
+      <button type="button" data-reset-layout>{{ _('Reset layout') }}</button>
+    </div>
+  </div>
+  <section id="etimon-detail" class="detail-panel" aria-labelledby="detail-heading">
+    <div class="table-frame">
+      <div class="table-scrollbar scrollbar-horizontal" role="scrollbar" tabindex="0" aria-label="{{ _('Scroll table left or right') }}" aria-orientation="horizontal" aria-controls="etimon-grid" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" hidden><div class="scrollbar-thumb"></div></div>
+      <div class="table-scrollbar scrollbar-vertical" role="scrollbar" tabindex="0" aria-label="{{ _('Scroll table up or down') }}" aria-orientation="vertical" aria-controls="etimon-grid" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" hidden><div class="scrollbar-thumb"></div></div>
+      <div id="etimon-grid" hx-preserve="true" hidden aria-label="{{ _('Plain table') }}"></div>
+      <div id="etimon-fallback" class="table-scroll table-fallback" tabindex="0" role="region" aria-label="{{ _('Plain table') }}">
+        <table class="etimon-table"><thead><tr>{% for c in grid_columns %}<th scope="col">{{ c.title }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for row in grid_payload.rows %}<tr>{% for c in grid_columns %}<td class="content-cell">{% if plaintext %}<div class="plain-content">{% if c.field in row.highlights %}{{ row.highlights[c.field]|safe }}{% else %}{{ row[c.field] }}{% endif %}</div>{% else %}{{ row.highlights.get(c.field,row[c.field])|safe }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>

@@ -3,13 +3,14 @@
 A Flask interface for searching, comparing, and editing linguistic collections,
 branded **Parallel Words**. Each collection has its own SQLite database,
 workbook template, content, column and row type definitions, and Trash.
-A small catalog database lists the collections and stores browser preferences.
+Collections can be etymon tables or plain tables. A small catalog database lists
+the collections and stores browser preferences.
 
 Read [HANDOFF.md](HANDOFF.md) for development continuity and
 [DEPLOYMENT.md](DEPLOYMENT.md) before deployment work.
 Use [MANUAL_TESTING.md](MANUAL_TESTING.md) for the user acceptance checklist.
-The checklist currently marks T01–T16 and T81–T82 complete; the remaining 80 of
-98 tasks, including new search-mode checks T94–T98, are pending. Automated test results are
+The checklist currently marks T01–T16 and T81–T82 complete; the remaining 88 of
+106 tasks, including plain-table checks T99–T106, are pending. Automated test results are
 recorded separately in HANDOFF.md and do not change user acceptance status.
 Administration is available at `/admin/` (also linked from the page header).
 See [ADMIN_DESIGN.md](ADMIN_DESIGN.md) for its interface and access rules; the
@@ -56,6 +57,10 @@ Run these commands from the project directory after installing `requirements.txt
 
 # An empty collection starts with the standard language columns and four row types.
 .venv/bin/python manage_collections.py create "Fashion"
+
+# Plain tables: headed columns, ordinary rows, no etymon grouping.
+.venv/bin/python manage_collections.py create "Editorial notes" --type plain --workbook "db/notes.xlsx" --sheet "Notes"
+.venv/bin/python manage_collections.py create "New notes" --type plain
 .venv/bin/python manage_collections.py list
 
 # Set the shared edit password (hidden prompts); browsing works without it.
@@ -105,6 +110,60 @@ Register an existing **new-format** collection with
 `manage_collections.py register "Collection name" /path/to/collection.sqlite3`.
 The same identity or name cannot be registered twice in one catalog.
 
+**Plain tables**
+
+Choose **Plain table** under **Table type** in Admin → Create collection or the
+Excel import review. The local create command uses `--type plain`; its default is
+`--type etymon`. Existing collections keep their etymon type. An empty plain
+table starts with one editable `Cuvânt` column. Types cannot be changed in place.
+
+A plain import uses nonblank first-row headings, including column A. Unheaded
+columns are ignored, as are rows with no data in any headed column. Blank cells
+inside included rows stay blank. Duplicate exact headings and any merged cells
+in the selected worksheet abort import. Text, spacing, line breaks, and supported
+rich fonts are retained; source backgrounds are ignored. Formula expressions
+become literal text. **Import review** lists formula coordinates for all worksheets, including before
+a different worksheet is selected without JavaScript. **Review worksheet** also
+checks the selected plain-sheet layout. Formula warnings do not block import. CLI imports print formula
+coordinates as warnings and keep the formulas as literal text. Source files are never changed.
+
+Plain rows have no etymon membership, category, or label column. Double-click any
+content cell in Edit mode, including the first column, to use the shared rich-text
+editor. **Add row** appends at the bottom using the first stored column for its
+initial text. Row deletion uses recoverable Trash, with the usual authentication,
+locks, attribution, revision checks, and automatic refresh.
+
+**Manage columns** in Edit mode appends at the right, renames, moves a column to a
+chosen position, or permanently deletes it. New headings must be nonblank,
+unique, and at most 200 characters. Column order is shared and exported; surviving
+row/column/cell identities stay stable. Close every cell editor in that collection
+before a column change. Editors in other collections do not block it. Old forms
+and drafts are rejected after relevant content/structure changes.
+
+**Permanently delete column** requires `DELETE` and warns that recovery is
+impossible. It removes all cells in that column, including cells in trashed rows,
+column-specific history, and those values in retained row/deletion/recovery
+snapshots. A minimal audit retains the column name, editor, and time, with no cell
+contents. Later row recovery cannot restore the column. The stored selected-sheet
+template is scrubbed too. Other collections, original files, and external backups
+are untouched; this is application-level removal, not storage-level erasure.
+
+**Sort by** and **Ascending / Descending** change only this browser's view, using
+case-insensitive text. **Stored order** returns to imported/appended row order.
+Search hides nonmatching rows while retaining their relative order or the applied
+view sort. Regex, diacritics, highlights, first-match scrolling, column visibility,
+widths, and draft protection use the shared controls. Sorting survives searches
+and live refresh within the current page; a full reload starts in stored order.
+
+Every plain export uses all active database rows in stored order and the shared
+column order, independently of search, visible columns, and view sorting. Headers,
+blank cells, numeric-looking values, references such as `77G`, and formula-looking
+strings are actual Excel text. Supported font formatting and line breaks are
+retained, with wrapped text and no imported backgrounds. A single export preserves
+unrelated workbook sheets/parts. The selected worksheet is rebuilt from SQLite;
+its original formulas, comments, relationships, and raw data are not retained in
+its template. Combined exports may mix plain and etymon collections.
+
 **Fresh database format**
 
 The collection redesign starts from scratch, as agreed. Schema versions 1–3 are rejected
@@ -112,15 +171,17 @@ with a reimport message and left unchanged. Reimport the desired Excel workbook
 into a new collection; export older saved edits using the previous application
 version first if they need to be carried forward. No migration is attempted.
 Existing source workbooks and database files are not replaced by collection creation.
-Normalized schema-4/5/6 collections upgrade automatically to schema 7 by adding
+Normalized schema-4/5/6/7 collections upgrade automatically to schema 8, retaining
+existing etymon contents and adding canonical collection type/structure metadata.
+Earlier upgrades add
 edit history, its editing lifecycle fields, and a committed-content version
 counter. Their content, IDs, formatting, and Trash are retained. No reimport is needed for that update. Earlier edits have no retroactive attribution.
 
 Within each collection, `column_definitions` stores exact names, display order,
 original Excel column positions, and result-title priority. `row_types` stores
 the default labels, display order, etymon-marker role, whether rows can be added,
-and default background colors. `dataset.initial_column_id` selects the column
-used for initial text when creating entries (French by default).
+and default background colors. `dataset.initial_column_id` selects the etymon initial-text column (French by
+default); plain rows initialize the first column in stored order.
 `row_metadata` links each row to its type while retaining its exact original
 label spelling/spacing and number. `cells` links permanent row and column IDs
 to saved HTML, searchable text, fill, revision, and line spacing.
@@ -131,16 +192,16 @@ label is changed for future rows.
 
 Runtime display order, title selection, row creation, and marker protection use
 these database definitions. Constants in `df_search.py` and `config.py` only
-seed the default definitions on import/empty creation. Definition management
-currently requires local database administration; there is no metadata-editing
-UI. The Excel importer still expects the source layout documented below.
+seed the default definitions on import/empty creation. Etymon definition management
+requires local database administration. Plain-table columns have the Edit-mode
+management described above. The etymon importer expects the source layout documented below.
 A temporary DataFrame reconstructs the selected etymon's display; SQLite is
 the source of truth.
 
 **Clean up existing etymon cell colors**
 
 `normalize_etymon_colors.py` regularizes colors and sets all cell fonts to
-**Times New Roman** in existing schema-7 etymon collections
+**Times New Roman** in existing schema-7/8 etymon collections
 directly in SQLite, without reimporting Excel. Preview a test collection first:
 
 ```bash
@@ -240,7 +301,7 @@ The overview and collection selector lead to:
 
 - **Collections:** create a uniquely named empty collection, or upload an `.xlsx`
   or `.xlsm` workbook and choose the exact worksheet and new collection name.
-  Standard columns/row types seed empty collections. Imports use the existing
+  Etymon tables start with standard columns/row types; plain tables start with one ordinary column. Imports use the existing
   workbook layout validation and retain the complete original workbook for export.
   A failed import leaves no partial collection. Cancel removes the staged upload.
   Pending uploads belong to the current admin login, expire after 30 minutes,
@@ -270,8 +331,9 @@ The overview and collection selector lead to:
 
 Times display Europe/Bucharest with UTC offsets; storage remains UTC. Every
 admin POST checks the admin grant and CSRF. Recovery confirmations also bind the
-collection, item, and login's form context. Admin pages are uncached. There is no
-permanent purge, revision revert, or browser definition editing.
+collection, item, and login's form context. Admin pages are uncached. Permanent plain-column deletion is available to authenticated editors as described
+above. Other permanent purges, revision revert, and etymon definition editing
+remain unavailable.
 Local tools remain available. Use HTTPS for remote admin access, as for editing.
 
 The access database upgrades additively from schema 1 to 2, retaining existing
@@ -465,7 +527,8 @@ HTML selection page works without JavaScript.
 
 With **one collection**, exports contain **the entire original workbook, with
 that collection's sheet updated**, regardless of the current search. An unedited
-single-collection export retains the exact original workbook bytes.
+etymon single-collection export retains the exact original workbook bytes. Plain
+exports rebuild the selected worksheet as text as described above.
 
 With **multiple collections**, export creates one `.xlsx` containing exactly one
 worksheet per selected collection, in catalog order. Worksheet tabs use collection
@@ -572,9 +635,9 @@ deletion/recovery must reload before saving. Older database formats require a
 fresh workbook import; they are never upgraded in place.
 Python callers can use `store.list_trash()` and `store.restore_trash(trash_id)`.
 
-**Workbook layout and import errors**
+**Etymon workbook layout and import errors**
 
-The importer expects column headings in **row 1**, row labels in **column A**,
+The etymon importer expects column headings in **row 1**, row labels in **column A**,
 and etymon sections starting with a label beginning `ETIMON/`. Blank label cells
 inherit the preceding label. It does not detect alternate spreadsheet layouts
 or repair them automatically.

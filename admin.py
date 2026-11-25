@@ -119,6 +119,7 @@ def create_admin_blueprint(app, access, catalog, single_store):
             return url_for(request.endpoint,**{**request.args.to_dict(),**(request.view_args or {}),'page':page})
         return {'administrator':getattr(g,'admin',None),'collection':selected,'collections':collections(),
                 'catalog_mode':catalog is not None,
+                'plain_table':bool(selected and select(selected['id']).is_plain),
                 'csrf_token':session.get('admin_csrf'),'actions':data.ACTIONS,'statuses':data.STATUSES,
                 'page_link':page_link,'local_time':local_time,'snapshot_cells':data.snapshot_cells,
                 'snapshot_json':lambda snapshot:json.dumps(snapshot,ensure_ascii=False,indent=2),
@@ -185,15 +186,15 @@ def create_admin_blueprint(app, access, catalog, single_store):
         error, name = None, request.form.get('name','')
         if request.method=='POST':
             try:
-                entry = catalog.create(name,actor=g.admin)
+                entry = catalog.create(name,actor=g.admin,collection_type=request.form.get('collection_type','etymon'))
             except ValueError as exception:
                 error = str(exception)
             except (OSError,sqlite3.Error):
                 error = _('The collection could not be created. Check server storage and permissions.')
             else:
-                flash(_('Collection created. It is ready for new etymons.'),'success')
+                flash(_('Collection created. It is ready for new rows.') if request.form.get('collection_type') == 'plain' else _('Collection created. It is ready for new etymons.'),'success')
                 return redirect(url_for('admin.overview',collection_id=entry['id']),code=303)
-        return render_template('admin/collection_new.html',section='collections',name=name,error=error),400 if error else 200
+        return render_template('admin/collection_new.html',section='collections',name=name,error=error,collection_type=request.form.get('collection_type','etymon')),400 if error else 200
 
     import_errors = (ValueError,BadZipFile,InvalidFileException,ParseError,ExpatError,KeyError,
                      EOFError,RuntimeError,TypeError,IndexError,OverflowError)
@@ -246,9 +247,12 @@ def create_admin_blueprint(app, access, catalog, single_store):
     @blueprint.route('/imports/<token>',methods=['GET','POST'])
     def import_review(token):
         require_catalog()
-        error = None
+        error, warnings = None, []
+        collection_type = request.form.get('collection_type','etymon')
         try:
             with uploads.pending(token,session['admin_csrf']) as (record,path):
+                from plain_table import formula_warnings
+                warnings = formula_warnings(path,record['sheets'])
                 sheet = request.form.get('sheet',record['sheets'][0])
                 suggestions = {title:catalog.suggested_name(title) for title in record['sheets']}
                 name = request.form.get('name',suggestions.get(sheet,''))
@@ -264,17 +268,24 @@ def create_admin_blueprint(app, access, catalog, single_store):
                 elif request.method=='POST':
                     try:
                         uploads.validate_sheet(record,sheet)
-                        entry = catalog.create(name,path,sheet,actor=g.admin)
+                        if collection_type == 'plain':
+                            from plain_table import read_plain
+                            read_plain(path,sheet)
+                        if request.form.get('action') == 'review':
+                            return render_template('admin/collection_import.html',section='collections',upload=record,
+                                token=token,name=name,sheet=sheet,error=None,suggestions=suggestions,
+                                collection_type=collection_type,warnings=warnings)
+                        entry = catalog.create(name,path,sheet,actor=g.admin,collection_type=collection_type)
                     except import_errors as exception:
                         error = _('Import failed; no collection was created. ') + (str(exception) if exception.args and isinstance(exception.args[0], InterfaceText) else _('Check that it is a valid, unencrypted Excel workbook.'))
                     except (OSError,sqlite3.Error):
                         error = _('Import failed; no collection was created. Check server storage and permissions.')
                     else:
                         uploads.discard(token)
-                        flash(_('Worksheet imported as a new collection. The complete original workbook is retained for export.'),'success')
+                        flash(_('Worksheet imported as a plain table. Other worksheets are retained for export.') if collection_type=='plain' else _('Worksheet imported as a new collection. The complete original workbook is retained for export.'),'success')
                         return redirect(url_for('admin.overview',collection_id=entry['id']),code=303)
                 return render_template('admin/collection_import.html',section='collections',upload=record,
-                    token=token,name=name,sheet=sheet,error=error,suggestions=suggestions),400 if error else 200
+                    token=token,name=name,sheet=sheet,error=error,suggestions=suggestions,collection_type=collection_type,warnings=warnings),400 if error else 200
         except ValueError as exception:
             abort(409,description=str(exception))
 

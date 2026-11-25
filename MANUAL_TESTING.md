@@ -1,13 +1,13 @@
 # Parallel Words: manual test checklist
 
-This checklist covers the application as implemented on 2026-11-13. The
+This checklist covers the application as implemented on 2026-11-25. The
 admin interface is available at `/admin/` and described separately in
 [ADMIN_DESIGN.md](ADMIN_DESIGN.md). Tasks T60–T80 cover its implemented workflows.
 
-## Current testing status — 2026-11-13
+## Current testing status — 2026-11-25
 
-**The checklist currently marks T01–T16 and T81–T82 complete. The other 80 of
-98 tasks remain pending, including new search-mode checks T94–T98.** Browser/date/environment
+**The checklist currently marks T01–T16 and T81–T82 complete. The other 88 of
+106 tasks remain pending, including plain-table checks T99–T106.** Browser/date/environment
 details for the checked tasks have not yet been recorded below. Existing checkbox
 marks are preserved; automated checks do not change user acceptance status.
 
@@ -20,6 +20,7 @@ marks are preserved; automated checks do not change user acceptance status.
 | Romanian/English interface, remembered choice, messages, editing, and data integrity | T85–T90 | Pending |
 | Import name suggestions, renaming restrictions, and prominent collection headings | T91–T93 | Pending |
 | Diacritic/regex modes, normalized queries, highlights, errors, and saved/live searches | T94–T98 | Pending |
+| Plain import, editing, rows/columns, sort/search, irreversible deletion, and exports | T99–T106 | Pending |
 
 Automated verification results are recorded in [HANDOFF.md](HANDOFF.md). These
 checks do not complete any task in this **user** checklist or confirm behavior
@@ -305,6 +306,19 @@ remain pending user acceptance.
 - [ ] **T97 — Invalid, ambiguous, and slow patterns.** Submit `[` and `(` with Regex on. With diacritics off, try `[^œ]` and `[·]`: each should show an explanatory inline error, allowing correction. Enabling Match diacritics should allow those valid classes. Try a repetition above the limit, such as `a{1001}`. On disposable long text only, try a costly pattern such as `(a|aa)+$`: a search that exceeds its budget should stop with an error and no partial result list. The last valid saved search should return on reload. Check errors in Romanian and English; no raw server/library error should appear.
 - [ ] **T98 — Persistence, live updates, mobile, and plain HTML.** Apply a regex/diacritic search, select another match, change formatted/plaintext view and language, and switch away from and back to the collection: the applied query and switches should be retained separately per collection. After submitting Search and after clicking another matching etymon, the table should scroll vertically/horizontally to its first highlighted match within the chosen columns/labels. Check a late language/notes column, a match near the bottom of a tall cell, and a hidden matching column (revealed for the view, retaining saved visibility on a later unfiltered reload). Keyboard focus should not move. Empty/invalid searches and regex patterns with no highlighted text should not cause a match jump. After manually scrolling elsewhere, live updates and saving/cancelling an editor should preserve that position. Change the query and switches without submitting, then have another browser edit a matching cell: the results should update using the applied search while the unsent controls remain intact. Try Search/Clear with an open cell draft: existing navigation guards should preserve it. In Table columns / Coloanele tabelului, Toate coloanele should be first: selecting it shows every content column, hiding one column unchecks it, and showing the last hidden column checks it again. Check saved visibility after reload and that an open cell draft blocks bulk column changes. Check narrow/mobile widths. Repeat the searches, normalized input, and errors with JavaScript disabled.
 
+## Plain tables (disposable catalog and workbook copies only)
+
+These checks remain pending user acceptance. Test both Romanian and English.
+
+- [ ] **T99 — Type selection and import boundaries.** Create an empty plain table and import a plain worksheet through Admin, including with JavaScript disabled. Verify the explicit table type, editable first column, headed-column order, skipped unheaded columns and wholly empty rows, and retained blank cells. Duplicate headings and any merged cell anywhere in the selected sheet must abort without a partial collection. Existing etymon collections should retain their behavior after schema upgrade.
+- [ ] **T100 — Formula review and formatting.** Review a copied worksheet containing a formula and rich font runs with spaces/newlines. Check worksheet/cell warning coordinates for all worksheets, including before changing the selected worksheet without JavaScript. Warnings must not block import. Imported formulas must display as text. Fonts, bold/italic/color, spacing, and line breaks should survive; source backgrounds should be ignored. References such as 77G remain ordinary text.
+- [ ] **T101 — Plain editing, rows, and Trash.** Sign in and edit the first column and an empty cell. Check rich formatting, attribution, conflicting editors, and Close/Cancel. Add a row without choosing a category: it should appear at the bottom. Delete it with DELETE, then restore through Admin → Trash, including when every row was deleted. Remaining data/identities should survive.
+- [ ] **T102 — Shared column management.** Append a column, rename it, move it to the first/last position, and check another open browser updates automatically. Reject blank/duplicate names. Widths/visibility should continue working after a rename or move. An open editor anywhere in that collection must block structural changes; Edit mode alone and editors in other collections must allow them. Old forms/drafts must fail after relevant changes.
+- [ ] **T103 — Sort, search, and view safety.** Apply ascending and descending text sorts and return to Stored order. Search must hide nonmatching rows while retaining stored order or the chosen sort. Check diacritics, regex, rich/plain highlights, first matching cell scrolling, hidden columns, and scrollbars. Search/live updates should keep the applied sort and protect drafts; a full reload starts in stored order. Check a narrow/mobile screen.
+- [ ] **T104 — Permanent column deletion.** In a disposable table only, place unique text in a column, edit it, append and delete rows containing it, and restore one row before deletion. Review the irreversible warning; Cancel must preserve everything. Type DELETE and delete the column. It must disappear from active rows, pending/recovered Trash previews, all retained history snapshots, and stored/exported workbook data. Its specific edit history must disappear; unrelated history and a minimal name/editor/time deletion audit must remain. Restore a remaining trashed row and append a same-named column: neither action may resurrect the old values.
+- [ ] **T105 — Plain and mixed Excel exports.** Apply a narrow search and view sort, hide columns, then export. Actual Excel should open without repair warnings. All active database rows must appear in stored order with all remaining columns in shared order. Headers, blanks, numbers with leading zeroes, references, and formula-looking strings must be actual text. Check rich fonts/newlines, no source backgrounds, appended/renamed/moved/deleted columns, and deleted/recovered rows. Single export must preserve unrelated sheets; combined export must support mixed plain/etymon collections. Original workbook copies must remain unchanged.
+- [ ] **T106 — Administration and deployment regression.** In both languages and without JavaScript, create/import/rename/remove/restore plain collections and inspect their history, row Trash, and active editors. Confirm that no etymon grouping or category is shown for plain rows. On a disposable deployment copy, verify the schema-7-to-8 upgrade, retained etymon data, protected editing/columns, and both export modes through the existing HTTPS proxy. Do not use real collections for deletion testing.
+
 ## Report a failure
 
 Leave failed or unrun tasks unchecked and record their outcome below. If a task
@@ -314,7 +328,7 @@ task as passed. Update the status above as actual results become available.
 | Task | Outcome (pass/fail/not applicable) | Date / browser / environment | Notes or issue |
 | --- | --- | --- | --- |
 | T01–T16, T81–T82 | Checked complete in the checklist | Not recorded | Existing user marks preserved; details pending |
-| Remaining tasks | Pending | — | Includes language T85–T90, collection names T91–T93, and search T94–T98 |
+| Remaining tasks | Pending | — | Includes language T85–T90, collection names T91–T93, search T94–T98, and plain tables T99–T106 |
 
 Record a short reproduction such as:
 

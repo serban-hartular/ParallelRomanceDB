@@ -241,7 +241,7 @@ class CleanupTests(unittest.TestCase):
         self.assertFalse(list(self.root.glob('*colors-backup*')))
         self.store.connection.execute("UPDATE edit_history SET expires_at=? WHERE status='active'",
                                       ((datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat(),))
-        self.store.connection.execute('UPDATE dataset SET schema_version=8')
+        self.store.connection.execute('UPDATE dataset SET schema_version=9')
         original = self.database.read_bytes()
         with self.assertRaisesRegex(ValueError, 'schema-7'):
             normalize_database(self.database, apply=True)

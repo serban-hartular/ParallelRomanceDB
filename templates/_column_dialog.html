@@ -1,0 +1,13 @@
+<dialog id="column-dialog" aria-labelledby="column-dialog-title">
+  <h2 id="column-dialog-title">{{ _('Manage columns') }}</h2>
+  <p>{{ _('Column changes are shared. Close all cell editors in this collection first.') }}</p>
+  <form id="column-form">
+    <label>{{ _('Operation') }} <select name="operation"><option value="append">{{ _('Append column') }}</option><option value="rename">{{ _('Rename column') }}</option><option value="reorder">{{ _('Move column') }}</option><option value="delete">{{ _('Permanently delete column') }}</option></select></label>
+    <label data-column-target>{{ _('Column') }} <select name="column_id"></select></label>
+    <label data-column-name>{{ _('Column header') }} <input name="name" maxlength="200" spellcheck="false"></label>
+    <label data-column-position>{{ _('Position') }} <select name="position"></select></label>
+    <div data-column-delete-warning hidden><p class="is-error">{{ _('This permanently deletes the column, all its cells (including trashed rows), and its history. It cannot be recovered.') }}</p><label>{{ _('Type DELETE to confirm') }} <input name="confirmation" autocomplete="off" spellcheck="false"></label></div>
+    <p class="column-error" role="alert"></p>
+    <div class="creation-actions"><button type="button" data-cancel-columns>{{ _('Cancel') }}</button><button type="submit">{{ _('Apply') }}</button></div>
+  </form>
+</dialog>

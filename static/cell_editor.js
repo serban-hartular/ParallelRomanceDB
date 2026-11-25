@@ -95,7 +95,7 @@
     notice.className = 'cell-editor-notice';
     notice.setAttribute('role','status');
     function setWarnings(items) {
-      notice.textContent = items.map(item => t(item.same_row ? "{name} is editing another cell in this row ({label} #{number}, {column})." : "{name} is editing another row in this etymon ({label} #{number}, {column}).", {name:item.name, label:item.label, number:item.label_number, column:item.column_name})).join(' ');
+      notice.textContent = items.map(item => t(item.plain_table ? "{name} is editing row #{number}, column {column}." : item.same_row ? "{name} is editing another cell in this row ({label} #{number}, {column})." : "{name} is editing another row in this etymon ({label} #{number}, {column}).", {name:item.name, label:item.label, number:item.label_number, column:item.column_name})).join(' ');
       notice.hidden = items.length === 0;
     }
     setWarnings(warnings);

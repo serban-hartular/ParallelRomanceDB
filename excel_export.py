@@ -135,6 +135,9 @@ def workbook_bytes(store, *, snapshot=None):
     ZIP members (including other sheets, drawings and macros) remain intact.
     """
     snapshot = snapshot if snapshot is not None else store.export_snapshot()
+    if snapshot['dataset'].get('collection_type') == 'plain':
+        from plain_table import plain_workbook_bytes
+        return plain_workbook_bytes(snapshot)
     template = snapshot['dataset']['workbook']
     changed = [cell for cell in snapshot['cells'] if cell['revision']]
     deleted = any(row.get('trash_id') is not None for row in snapshot['rows'])

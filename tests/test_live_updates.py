@@ -121,7 +121,7 @@ class ContentVersionTests(unittest.TestCase):
         self.store.connection.execute('UPDATE dataset SET schema_version=6')
         reopened = LexiconDB(self.path)
         self.addCleanup(reopened.close)
-        self.assertEqual(reopened.metadata['schema_version'],7)
+        self.assertEqual(reopened.metadata['schema_version'],8)
         self.assertEqual(reopened.metadata['id'],identity)
         self.assertEqual(reopened.cell(self.key),cell)
         self.assertEqual(reopened.list_trash()[0]['id'],trash)

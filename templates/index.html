@@ -18,7 +18,7 @@
   </head>
   <body id="app-shell" hx-target="#workspace" hx-swap="outerHTML" hx-sync="#app-shell:replace" hx-indicator="#request-status">
     <header class="site-header">
-      <a class="brand" href="{{ url_for('index', reset=1) }}" hx-get="{{ url_for('index', reset=1) }}" aria-label="{{ _('Parallel Words, {source}, show all etymons', source=collection_name) }}">Parallel Words<span title="{{ collection_name }}">{{ collection_name }}</span></a>
+      <a class="brand" href="{{ url_for('index', reset=1) }}" hx-get="{{ url_for('index', reset=1) }}" aria-label="{{ _('Parallel Words, {source}, show all rows', source=collection_name) if plain_table else _('Parallel Words, {source}, show all etymons', source=collection_name) }}">Parallel Words<span title="{{ collection_name }}">{{ collection_name }}</span></a>
       <div class="header-tools">
         {% if collection_options %}
           <label class="collection-chooser">{{ _("Collection") }}
@@ -31,16 +31,16 @@
         <span class="editor-identity" data-editor-identity title="{{ editor_name or '' }}"{% if not editor_name %} hidden{% endif %}>{{ _('Signed in as') }} <strong data-editor-name>{{ editor_name or '' }}</strong></span>
         <button type="button" class="auth-button" data-change-editor{% if not editor_name %} hidden{% endif %}>{{ _("Change editor") }}</button>
         <button type="button" class="auth-button" data-sign-out{% if not editor_name %} hidden{% endif %}>{{ _("Sign out") }}</button>
-        <button type="button" class="add-entry" data-add-etymon{% if not edit_mode %} hidden{% endif %}>{{ _("Add etymon") }}</button>
+        <button type="button" class="add-entry" data-add-etymon{% if not edit_mode or plain_table %} hidden{% endif %}>{{ _("Add etymon") }}</button>
         <a class="export-link" href="{{ url_for('export_excel',choose=1) }}" data-export-excel>{{ _("Export Excel") }}</a>
         <a class="auth-button" href="{{ url_for('admin.overview') }}" data-admin-link>{{ _("Admin") }}</a>
-        <span class="collection-count">{{ _('Etymons in the collection: {count}', count=total) }}</span>
+        <span class="collection-count">{{ _('Rows in the collection: {count}', count=total) if plain_table else _('Etymons in the collection: {count}', count=total) }}</span>
       </div>
     {% include '_language_switch.html' %}</header>
 
     <main>
       <section class="search-panel" aria-labelledby="search-heading">
-        <h1 id="search-heading" class="visually-hidden">{{ _("Search the Romance lexicon") }}</h1>
+        <h1 id="search-heading" class="visually-hidden">{{ _('Search the table') if plain_table else _('Search the Romance lexicon') }}</h1>
         <form method="get" action="{{ url_for('index') }}" class="search-form" role="search" hx-get="{{ url_for('index') }}">
           <input type="hidden" name="search" value="1">
           <div class="field query-field">
@@ -55,7 +55,7 @@
               <span id="search-hint" class="search-hint">{{ _('Search ignores case. Match diacritics distinguishes accented letters. Regex examples: cafe|vin, [aeiou]+. With diacritics off, the query is normalized when you search.') }}</span>
             </div>
           </div>
-          {% for name, title, options in [('column', 'Columns', columns), ('label', 'Labels', labels)] %}
+          {% for name, title, options in [('column', 'Columns', columns), ('label', 'Labels', labels)] if not plain_table or name != 'label' %}
             <div class="field filter-field">
               <details class="search-filter" data-search-filter="{{ name }}">
                 <summary aria-labelledby="{{ name }}-heading {{ name }}-summary">
@@ -81,8 +81,9 @@
 
       <p id="request-status" class="request-status" role="status" aria-live="polite">{{ _("Updating…") }}</p>
       <p id="live-update-status" class="live-update-status" role="status" aria-live="polite" hidden></p>
-      {% include '_workspace.html' %}
+      {% include '_plain_workspace.html' if plain_table else '_workspace.html' %}
     </main>
+    {% if plain_table %}{% include '_column_dialog.html' %}{% endif %}
     <dialog id="editor-login-dialog" aria-labelledby="editor-login-title">
       <form id="editor-login-form" autocomplete="off">
         <h2 id="editor-login-title">{{ _("Who is editing?") }}</h2>
@@ -120,7 +121,7 @@
       <form id="delete-entry-form">
         <h2 id="delete-entry-title">{{ _("Are you really, really sure?") }}</h2>
         <p id="delete-entry-description"></p>
-        <p>{{ _("The entire item, in every language, will disappear from the collection and Excel exports. An administrator can recover it from Trash.") }}</p>
+        <p>{{ _('The row will disappear from the collection and Excel exports. An administrator can recover it from Trash.') if plain_table else _('The entire item, in every language, will disappear from the collection and Excel exports. An administrator can recover it from Trash.') }}</p>
         <label for="delete-entry-confirmation">{{ _("Type DELETE to confirm") }}</label>
         <input id="delete-entry-confirmation" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off">
         <p class="deletion-error" role="status"></p>

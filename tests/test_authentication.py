@@ -333,7 +333,7 @@ class AuthenticationTests(unittest.TestCase):
         source.unlink()
         new = LexiconDB(path)
         self.addCleanup(new.close)
-        self.assertEqual(new.metadata['schema_version'],7)
+        self.assertEqual(new.metadata['schema_version'],8)
         self.assertEqual(new.metadata['id'],identity)
         self.assertEqual(new.cell(key),before)
         self.assertEqual(new.list_trash()[0]['id'],trash)

@@ -6,6 +6,8 @@ import json
 
 
 ACTIONS = {
+    'append_column':'Column appended','rename_column':'Column renamed',
+    'reorder_column':'Columns reordered','delete_column':'Column permanently deleted',
     'save_cell':'Cell edit', 'add_row':'Row added', 'add_etymon':'Etymon added',
     'delete_row':'Row deleted', 'delete_etymon':'Etymon deleted', 'restore_trash':'Recovered from Trash',
 }
@@ -27,7 +29,7 @@ def overview(store):
         connection = store.connection
         latest = connection.execute("SELECT id,editor_name,action,occurred_at FROM edit_history WHERE status='saved' ORDER BY occurred_at DESC,id DESC LIMIT 1").fetchone()
         return {
-            'etymons':connection.execute('SELECT count(DISTINCT etimon_number) FROM row_metadata WHERE trash_id IS NULL').fetchone()[0],
+            'etymons':connection.execute('SELECT count(*) FROM row_metadata WHERE trash_id IS NULL' if store.is_plain else 'SELECT count(DISTINCT etimon_number) FROM row_metadata WHERE trash_id IS NULL').fetchone()[0],
             'trash':connection.execute('SELECT count(*) FROM trash WHERE restored_at IS NULL').fetchone()[0],
             'editors':connection.execute("SELECT count(*) FROM edit_history WHERE status='active'").fetchone()[0],
             'latest':dict(latest) if latest else None,
@@ -73,7 +75,7 @@ def trash_detail(store, identifier):
             rows, cells = snapshot.get('rows',[]), snapshot.get('cells',[])
             row_count, cell_count = len(rows), len(cells)
         result.update(rows=rows[:200],cells=cells[:200],row_count=row_count,cell_count=cell_count,truncated=cell_count>200)
-        parent_deleted = result['kind']=='row' and not connection.execute(
+        parent_deleted = not store.is_plain and result['kind']=='row' and not connection.execute(
             'SELECT 1 FROM row_metadata WHERE etimon_number=? AND trash_id IS NULL',(result['etimon_number'],)).fetchone()
         parent = connection.execute("SELECT id FROM trash WHERE kind='etymon' AND restored_at IS NULL AND etimon_number=? ORDER BY id DESC LIMIT 1",(result['etimon_number'],)).fetchone() if parent_deleted else None
         result.update(parent_deleted=bool(parent_deleted),parent_id=parent[0] if parent else None)

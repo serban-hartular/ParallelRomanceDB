@@ -22,13 +22,14 @@ from openpyxl import Workbook, load_workbook
 from cell_editing import ETYMON_TEXT_COLOR, render_delta, validate_line_height
 from df_search import COLUMN_ORDER, LABEL_ORDER
 from text_normalization import remove_diacritics
+from plain_table import PlainTableMixin, read_plain
 
 
 FRAME_COLUMNS = (
     'etimon_number', 'column', 'label', 'label_number', 'content',
     'plaintext_content', 'nodiacritics_plaintext', 'background_color',
 )
-KEY_SQL = 'etimon_number=? AND label=? AND label_number=? AND "column"=?'
+KEY_SQL = 'etimon_number IS ? AND label=? AND label_number=? AND "column"=?'
 _DEFAULT_ROW_COLORS = object()
 HISTORY_SCHEMA = '''CREATE TABLE edit_history (
     id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, editor_name TEXT NOT NULL,
@@ -61,9 +62,12 @@ def edit_now():
     return datetime.now(timezone.utc)
 
 
-class LexiconDB:
+class LexiconDB(PlainTableMixin):
     def __init__(self, database_path, excel_path=None, sheet_name=None, *, loader=None,
-                 row_colors=_DEFAULT_ROW_COLORS, collection_id=None, create_empty=False):
+                 row_colors=_DEFAULT_ROW_COLORS, collection_id=None, create_empty=False, collection_type='etymon'):
+        if collection_type not in ('etymon','plain'):
+            raise ValueError(_('Choose an etymon table or a plain table.'))
+        imported_plain = None
         self.path = str(database_path)
         new_path = self.path != ':memory:' and not Path(self.path).exists()
         self._lock = RLock()
@@ -87,7 +91,25 @@ class LexiconDB:
                     raise ValueError(_('The selected database is not a Parallel Words collection.'))
                 if excel_path is None and not create_empty:
                     raise ValueError(_('A workbook or create_empty=True is required to initialize a collection.'))
-                if excel_path is None:
+                if collection_type == 'plain':
+                    if excel_path is not None:
+                        imported_plain = read_plain(excel_path, sheet_name)
+                        sheet_name = imported_plain['sheet_name']
+                    else:
+                        imported_plain = {'sheet_name':sheet_name or 'Table', 'columns':[{'name':'Cuvânt','sheet_column':1}], 'rows':[]}
+                        sheet_name = imported_plain['sheet_name']
+                    workbook = Workbook()
+                    workbook.active.title = sheet_name
+                    workbook.active.append(['Label', *COLUMN_ORDER])
+                    buffer = BytesIO()
+                    workbook.save(buffer)
+                    workbook.close()
+                    from extract_sheet import excel_to_dataframe
+                    frame = excel_to_dataframe(BytesIO(buffer.getvalue()), sheet_name)
+                    source = Path(excel_path) if excel_path is not None else None
+                    template = source.read_bytes() if source else buffer.getvalue()
+                    source_name, source_path = (source.name,str(source.resolve())) if source else ('collection.xlsx','')
+                elif excel_path is None:
                     workbook = Workbook()
                     workbook.active.title = sheet_name or 'Lexicon'
                     workbook.active.append(['Label', *COLUMN_ORDER])
@@ -108,8 +130,8 @@ class LexiconDB:
             metadata = self.connection.execute(
                 'SELECT id, source_path, source_name, sheet_name, schema_version FROM dataset'
             ).fetchone()
-            if metadata is None or metadata['schema_version'] not in (4, 5, 6, 7):
-                raise ValueError(_('This collection requires the new schema (version 7). Reimport the workbook into a new database; the old file is unchanged.'))
+            if metadata is None or metadata['schema_version'] not in (4, 5, 6, 7, 8):
+                raise ValueError(_('This collection requires the new schema (version 8). Reimport the workbook into a new database; the old file is unchanged.'))
             self.metadata = dict(metadata)
             if collection_id is not None and collection_id != self.metadata['id']:
                 raise ValueError(_('The database identity does not match its catalog entry.'))
@@ -147,6 +169,14 @@ class LexiconDB:
                         UPDATE dataset SET content_revision=content_revision+1; END''')
                     self.connection.execute('UPDATE dataset SET schema_version=7')
                 self.metadata['schema_version'] = 7
+            if self.metadata['schema_version'] == 7:
+                from collection_schema import upgrade
+                upgrade(self)
+                self.metadata['schema_version'] = 8
+            self.metadata.update(dict(self.connection.execute(
+                'SELECT collection_type FROM dataset').fetchone()))
+            if imported_plain is not None:
+                self._initialize_plain(imported_plain)
         except BaseException:
             self._finalizer()
             if new_path:
@@ -291,6 +321,9 @@ class LexiconDB:
         return [dict(row) for row in self.connection.execute('SELECT * FROM row_types ORDER BY display_order,id')]
 
     def initial_column(self):
+        if self.is_plain:
+            columns = self.column_definitions()
+            return columns[0] if columns else {'id':None,'name':''}
         row = self.connection.execute('''SELECT c.* FROM column_definitions c
             JOIN dataset d ON c.id=d.initial_column_id''').fetchone()
         if row is None:
@@ -298,8 +331,10 @@ class LexiconDB:
         return dict(row)
 
     def row_type(self, etimon, label, number):
+        if self.is_plain:
+            return {'is_etymon':False}
         row = self.connection.execute('''SELECT t.* FROM row_types t JOIN row_metadata r ON r.row_type_id=t.id
-            WHERE r.etimon_number=? AND r.label=? AND r.label_number=?''', (etimon,label,number)).fetchone()
+            WHERE r.etimon_number IS ? AND r.label=? AND r.label_number=?''', (etimon,label,number)).fetchone()
         return dict(row) if row else None
 
     @contextmanager
@@ -321,7 +356,7 @@ class LexiconDB:
         sql = 'SELECT * FROM cell_records WHERE ' + ACTIVE_CELL_SQL
         values = ()
         if etimon is not None:
-            sql += ' AND etimon_number=?'
+            sql += ' AND etimon_number IS ?'
             values = (etimon,)
         return [dict(row) for row in self.connection.execute(sql + ' ORDER BY id', values)]
 
@@ -347,7 +382,7 @@ class LexiconDB:
                           tuple((item['id'],item['name'],item['sheet_column']) for item in self.column_definitions()))
             if identities != self._empty_background_rows:
                 self._empty_backgrounds = None
-            frame.attrs['empty_cell_backgrounds'] = self._original_empty_backgrounds().copy()
+            frame.attrs['empty_cell_backgrounds'] = {} if self.is_plain else self._original_empty_backgrounds().copy()
             self._empty_background_rows = identities
             return frame
 
@@ -396,7 +431,7 @@ class LexiconDB:
     def add_row(self, etimon, label, text, *, actor=None):
         with self.transaction(write=True):
             rows = [dict(row) for row in self.connection.execute(
-                'SELECT * FROM row_metadata WHERE etimon_number=? ORDER BY sheet_row', (etimon,))]
+                'SELECT * FROM row_metadata WHERE etimon_number IS ? ORDER BY sheet_row', (etimon,))]
             if not any(row['trash_id'] is None for row in rows):
                 raise ValueError(_('This etymon does not exist.'))
             row_type = next((item for item in self.row_types() if item['name']==label and item['allow_add'] and not item['is_etymon']), None)
@@ -418,6 +453,8 @@ class LexiconDB:
             return result
 
     def add_etymon(self, text, *, actor=None):
+        if self.is_plain:
+            raise ValueError(_('This operation requires an etymon table.'))
         with self.transaction(write=True):
             etimon = self.connection.execute('SELECT coalesce(max(id),0)+1 FROM etymons').fetchone()[0]
             position = self.connection.execute('SELECT coalesce(max(sheet_row),1)+1 FROM row_metadata').fetchone()[0]
@@ -452,7 +489,7 @@ class LexiconDB:
         html, plaintext = render_delta([{'insert':text+'\n'}],
                                        default_color=ETYMON_TEXT_COLOR if row_type['is_etymon'] else None)
         donor = self.connection.execute('''SELECT * FROM row_metadata WHERE row_type_id=?
-            ORDER BY etimon_number=? DESC,sheet_row DESC LIMIT 1''', (row_type['id'],etimon)).fetchone()
+            ORDER BY etimon_number IS ? DESC,sheet_row DESC LIMIT 1''', (row_type['id'],etimon)).fetchone()
         style_row = (donor['source_row'] or donor['style_row']) if donor else None
         color = row_type['default_background']
         if color and not re.fullmatch(r'#[0-9a-fA-F]{6}',color):
@@ -483,7 +520,7 @@ class LexiconDB:
         result = {}
         for (number,) in self.connection.execute('SELECT DISTINCT etimon_number FROM row_metadata WHERE trash_id IS NULL ORDER BY etimon_number'):
             rows = self.connection.execute('''SELECT "column", plaintext_content, label, is_etymon FROM cell_records
-                WHERE etimon_number=? AND ''' + ACTIVE_CELL_SQL + ' ORDER BY label_number, id', (number,)).fetchall()
+                WHERE etimon_number IS ? AND ''' + ACTIVE_CELL_SQL + ' ORDER BY label_number, id', (number,)).fetchall()
             markers = [row for row in rows if row['is_etymon']]
             form, language = empty_form, ''
             for definition in sorted((item for item in self.column_definitions() if item['title_priority'] is not None), key=lambda item:(item['title_priority'],item['id'])):
@@ -520,7 +557,7 @@ class LexiconDB:
         with self._lock:
             row = self.connection.execute(f'SELECT * FROM cell_records WHERE {KEY_SQL} AND {ACTIVE_CELL_SQL}',key).fetchone()
             metadata = self.connection.execute('''SELECT id,generation FROM row_metadata
-                WHERE etimon_number=? AND label=? AND label_number=? AND trash_id IS NULL''',key[:3]).fetchone()
+                WHERE etimon_number IS ? AND label=? AND label_number=? AND trash_id IS NULL''',key[:3]).fetchone()
             column = self.connection.execute('SELECT id FROM column_definitions WHERE name=?',(key[3],)).fetchone()
             result = dict(row) if row else {'id':None,'revision':0,'line_height':None}
             result.update(generation=metadata['generation'] if metadata else None,
@@ -604,9 +641,9 @@ class LexiconDB:
             raise EditBusy(_('{value1} is editing this cell. Please try again after they finish.', value1=row['editor_name']))
 
     def _edit_warnings(self, editing):
-        return [dict(row) for row in self.connection.execute("""SELECT editor_name AS name,label,label_number,
+        return [dict(row, plain_table=self.is_plain) for row in self.connection.execute("""SELECT editor_name AS name,label,label_number,
             column_name, row_id=? AS same_row FROM edit_history WHERE status='active'
-            AND etimon_number=? AND id<>? AND expires_at>? ORDER BY row_id,id""",
+            AND etimon_number IS ? AND id<>? AND expires_at>? ORDER BY row_id,id""",
             (editing['row_id'],editing['etimon_number'],editing['id'],edit_now().isoformat()))]
 
     def begin_cell_edit(self, key, revision, generation, actor, *, lease_seconds=300):
@@ -672,7 +709,7 @@ class LexiconDB:
 
     def deletion_version(self, etimon, label=None, label_number=None):
         """Fingerprint the active target, so a stale page cannot discard edits."""
-        scope, values = 'etimon_number=?', [etimon]
+        scope, values = 'etimon_number IS ?', [etimon]
         if label is not None:
             scope += ' AND label=? AND label_number=?'
             values.extend((label, label_number))
@@ -692,6 +729,8 @@ class LexiconDB:
         return self._trash(etimon, label, label_number, expected, actor)
 
     def delete_etymon(self, etimon, *, expected=None, actor=None):
+        if self.is_plain:
+            raise ValueError(_('This operation requires an etymon table.'))
         return self._trash(etimon, None, None, expected, actor)
 
     def _trash(self, etimon, label, label_number, expected, actor):
@@ -700,9 +739,9 @@ class LexiconDB:
             version = self.deletion_version(etimon, label, label_number)
             if expected is not None and expected != version:
                 raise EditConflict(_('This item changed since the page loaded. Reload and review it before deleting.'))
-            sql, values = "SELECT editor_name FROM edit_history WHERE status='active' AND expires_at>? AND etimon_number=?", [edit_now().isoformat(),etimon]
+            sql, values = "SELECT editor_name FROM edit_history WHERE status='active' AND expires_at>? AND etimon_number IS ?", [edit_now().isoformat(),etimon]
             if label is not None:
-                sql += ' AND row_id=(SELECT id FROM row_metadata WHERE etimon_number=? AND label=? AND label_number=?)'
+                sql += ' AND row_id=(SELECT id FROM row_metadata WHERE etimon_number IS ? AND label=? AND label_number=?)'
                 values.extend((etimon,label,label_number))
             names = sorted({row[0] for row in self.connection.execute(sql,values)})
             if names:
@@ -712,13 +751,13 @@ class LexiconDB:
                     message = message.replace(' are editing', ' is editing')
                 raise EditBusy(_(message, names=', '.join(names)))
             before = self._row_snapshot(etimon,label,label_number)
-            title = self.entries()[etimon]['form']
+            title = '' if self.is_plain else self.entries()[etimon]['form']
             cursor = self.connection.execute('''INSERT INTO trash
                 (kind, etimon_number, label, label_number, title, deleted_at) VALUES (?, ?, ?, ?, ?, ?)''',
                 ('etymon' if label is None else 'row', etimon, label, label_number, title,
                  datetime.now(timezone.utc).isoformat()))
             trash_id = cursor.lastrowid
-            sql = 'UPDATE row_metadata SET trash_id=?, generation=generation+1 WHERE etimon_number=? AND trash_id IS NULL'
+            sql = 'UPDATE row_metadata SET trash_id=?, generation=generation+1 WHERE etimon_number IS ? AND trash_id IS NULL'
             values = [trash_id, etimon]
             if label is not None:
                 sql += ' AND label=? AND label_number=?'
@@ -742,8 +781,8 @@ class LexiconDB:
             entry = self.connection.execute('SELECT * FROM trash WHERE id=? AND restored_at IS NULL', (trash_id,)).fetchone()
             if entry is None:
                 raise ValueError(_('No unrestored Trash entry has that ID.'))
-            if entry['kind'] == 'row' and not self.connection.execute('''SELECT 1 FROM row_metadata
-                WHERE etimon_number=? AND trash_id IS NULL''', (entry['etimon_number'],)).fetchone():
+            if not self.is_plain and entry['kind'] == 'row' and not self.connection.execute('''SELECT 1 FROM row_metadata
+                WHERE etimon_number IS ? AND trash_id IS NULL''', (entry['etimon_number'],)).fetchone():
                 raise ValueError(_('Restore the containing etymon first, then restore this row.'))
             self.connection.execute('UPDATE row_metadata SET trash_id=NULL, generation=generation+1 WHERE trash_id=?', (trash_id,))
             self.connection.execute('UPDATE trash SET restored_at=? WHERE id=?',
@@ -754,7 +793,7 @@ class LexiconDB:
             return dict(entry)
 
     def _row_snapshot(self, etimon, label=None, label_number=None):
-        scope, values = 'etimon_number=? AND trash_id IS NULL', [etimon]
+        scope, values = 'etimon_number IS ? AND trash_id IS NULL', [etimon]
         if label is not None:
             scope += ' AND label=? AND label_number=?'
             values.extend((label,label_number))
@@ -787,13 +826,15 @@ class LexiconDB:
             scope = ' WHERE 1=1' if include_sessions else " WHERE status='saved'"
             values = []
             if etimon is not None:
-                scope += ' AND etimon_number=?'
+                scope += ' AND etimon_number IS ?'
                 values.append(etimon)
             return [dict(row) for row in self.connection.execute(
                 'SELECT * FROM edit_history'+scope+' ORDER BY occurred_at DESC,id DESC LIMIT ?', [*values,limit])]
 
     def export_snapshot(self):
         with self.transaction():
+            if self.is_plain:
+                return self._plain_snapshot()
             dataset = dict(self.connection.execute('SELECT * FROM dataset').fetchone())
             return {
                 'dataset': dataset,

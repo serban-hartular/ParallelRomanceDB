@@ -2,7 +2,7 @@
 {% block title %}{{ _("History event") }} {{ event.id }} · {{ collection.name }}{% endblock %}
 {% block content %}
 <p class="eyebrow">{{ collection.name }} {{ _("· Event #") }}{{ event.id }}</p><h1>{{ _(actions.get(event.action,event.action)) }} · {{ _(event.status|capitalize) }}</h1>
-<dl class="metadata"><dt>{{ _("Editor") }}</dt><dd>{{ event.editor_name }}</dd><dt>{{ _("Etymon / row") }}</dt><dd>{{ event.etimon_number }}{% if event.label %} · {{ event.label }} #{{ event.label_number }}{% endif %}</dd><dt>{{ _("Language") }}</dt><dd>{{ event.column_name or _('All / not applicable') }}</dd><dt>{{ _("Started") }}</dt><dd>{{ local_time(event.started_at) }}</dd><dt>{{ _("Finished") }}</dt><dd>{{ local_time(event.finished_at or (event.occurred_at if event.status != 'active' else none)) }}</dd></dl>
+<dl class="metadata"><dt>{{ _("Editor") }}</dt><dd>{{ event.editor_name }}</dd><dt>{{ _('Row') if plain_table else _('Etymon / row') }}</dt><dd>{{ event.label_number or '—' if plain_table else event.etimon_number }}{% if event.label %} · {{ event.label }} #{{ event.label_number }}{% endif %}</dd><dt>{{ _('Column') if plain_table else _('Language') }}</dt><dd>{{ event.column_name or _('All / not applicable') }}</dd><dt>{{ _("Started") }}</dt><dd>{{ local_time(event.started_at) }}</dd><dt>{{ _("Finished") }}</dt><dd>{{ local_time(event.finished_at or (event.occurred_at if event.status != 'active' else none)) }}</dd></dl>
 {% if event.status == 'active' %}<p class="notice">{{ _("Editing in progress. Unsaved typing is not transmitted to the server.") }}</p>
 {% elif event.status != 'saved' %}<p class="notice">{{ _("No change saved. This record describes an editing session, not a saved revision.") }}</p>{% endif %}
 <div class="comparison">

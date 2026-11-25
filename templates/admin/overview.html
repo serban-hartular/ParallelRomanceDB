@@ -8,7 +8,7 @@
 {% if collection %}
 <h2>{{ collection.name }}</h2>
 <table class="summary-table"><caption class="visually-hidden">{{ _("Collection overview") }}</caption><tbody>
-<tr><th scope="row">{{ _("Etymons") }}</th><td>{{ summary.etymons }}</td><td><a href="{{ back_url }}">{{ _("Open collection ↗") }}</a></td></tr>
+<tr><th scope="row">{{ _('Rows') if plain_table else _('Etymons') }}</th><td>{{ summary.etymons }}</td><td><a href="{{ back_url }}">{{ _("Open collection ↗") }}</a></td></tr>
 <tr><th scope="row">{{ _("Items awaiting recovery") }}</th><td>{{ summary.trash }}</td><td><a href="{{ url_for('admin.trash',collection_id=collection.id) }}">{{ _("Open Trash →") }}</a></td></tr>
 <tr><th scope="row">{{ _("Active cell editors") }}</th><td>{{ summary.editors }}</td><td><a href="{{ url_for('admin.editors',collection_id=collection.id) }}">{{ _("See who is editing →") }}</a></td></tr>
 <tr><th scope="row">{{ _("Latest saved change") }}</th><td>{% if summary.latest %}{{ summary.latest.editor_name }} · {{ _(actions.get(summary.latest.action,summary.latest.action)) }}<br><span class="muted">{{ local_time(summary.latest.occurred_at) }}</span>{% else %}{{ _("No saved changes yet") }}{% endif %}</td>

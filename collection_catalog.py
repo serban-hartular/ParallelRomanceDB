@@ -157,7 +157,7 @@ class CollectionCatalog:
         finally:
             store.close()
 
-    def create(self, name, workbook=None, sheet_name=None, *, actor=None):
+    def create(self, name, workbook=None, sheet_name=None, *, actor=None, collection_type='etymon'):
         name = self._name(name)
         collection_id = str(uuid4())
         directory = self.path.parent/'collections'
@@ -167,7 +167,7 @@ class CollectionCatalog:
         with path.open('xb'):
             pass
         try:
-            store = LexiconDB(path,workbook,sheet_name,create_empty=workbook is None,collection_id=collection_id)
+            store = LexiconDB(path,workbook,sheet_name,create_empty=workbook is None,collection_id=collection_id,collection_type=collection_type)
             store.close()
             return self.register(name,path,actor=actor)
         except BaseException:
