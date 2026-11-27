@@ -86,8 +86,7 @@
       liveSwapState = {
         etimon:payload.etimon,
         scroll:viewport ? {left:viewport.scrollLeft,top:viewport.scrollTop} : null,
-        columns:active ? new Map(active.table.getColumns().map(column => [fieldKey(active,column.getField()),
-          {width:column.getWidth(),visible:column.isVisible()}])) : new Map(),
+        columns:active ? columnLayout(active) : new Map(),
         resultsTop:workspace.querySelector('#results-viewport')?.scrollTop || 0,
         windowX:window.scrollX, windowY:window.scrollY,
       };
@@ -170,7 +169,7 @@
       // Search can reveal a hidden result without changing saved layout choices.
       // The caller keeps instance.updating true while this happens.
       column.show();
-      instance.table.redraw(true);
+      redrawGrid(instance);
       instance.table.getRows().forEach(row => restoreRowHeight(instance, row));
     }
     await new Promise(requestAnimationFrame);
@@ -378,6 +377,21 @@
   function fieldKey(instance, field) {
     const column = instance.payload.columns.find(item => item.field === field);
     return column ? `content:${column.id ?? column.title}` : `meta:${field}`;
+  }
+
+  function columnLayout(instance) {
+    return new Map(instance.table.getColumns().map(column => [fieldKey(instance, column.getField()),
+      {width:column.getWidth(), visible:column.isVisible()}]));
+  }
+
+  function redrawGrid(instance, columns = columnLayout(instance)) {
+    // Tabulator's forced fitData redraw reapplies definition widths, discarding
+    // manual resizing. Restore actual widths before row heights/scroll positions.
+    instance.table.redraw(true);
+    instance.table.getColumns().forEach(column => {
+      const previous = columns.get(fieldKey(instance, column.getField()));
+      if (previous && column.getWidth() !== previous.width) column.setWidth(previous.width);
+    });
   }
 
   function saveColumn(instance, column) {
@@ -718,6 +732,9 @@
     if (!workspace.isConnected || active !== instance) return;
     instance.updating = true;
     try {
+      // Capture before replacing data/definitions; stable column identities also
+      // retain widths through plain-table renames, moves, additions and deletions.
+      const columns = reset ? new Map() : liveView?.columns || columnLayout(instance);
       instance.payload = payload;
       const signature = JSON.stringify(payload.columns);
       if (reset || signature !== instance.signature) {
@@ -736,12 +753,11 @@
       }
       element.closest(".detail-panel").classList.add("grid-active");
       // The preserved element has just moved into the new workspace.
-      instance.table.redraw(true);
+      redrawGrid(instance, columns);
       if (liveView) {
         instance.table.getColumns().forEach(column => {
           const previous = liveView.columns.get(fieldKey(instance,column.getField()));
           if (!previous) return;
-          column.setWidth(previous.width);
           if (column.getDefinition().frozen || previous.visible) column.show();
           else column.hide();
         });
@@ -992,7 +1008,7 @@
       resultsHidden = !resultsHidden;
       syncResultsPanel(workspace);
       if (active && !active.updating) {
-        active.table.redraw(true);
+        redrawGrid(active);
         active.table.getRows().forEach(row => restoreRowHeight(active, row));
       }
       scrollbars?.schedule();

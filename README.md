@@ -76,6 +76,10 @@ different collections safely. Search, selection, display mode, and Edit mode
 are remembered separately for each browser profile and collection; tabs showing
 the same collection still share these preferences. Table layouts are stored
 locally in the browser, keyed by collection identity.
+Resized column widths remain in place while saving cells, searching, or receiving
+live updates in either table type, and return after reloading. **Reset layout**
+clears the saved layout. If browser storage is unavailable, widths still remain
+in place during the current page session.
 
 No collections are imported automatically. An empty catalog shows an empty
 landing page until an administrator creates a collection. **Admin → Collections**

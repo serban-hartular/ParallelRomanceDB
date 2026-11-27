@@ -1,7 +1,8 @@
 # XLDB development handoff
 
-Updated 2026-11-27: etymon layout review/import validation and renaming in
-Collections Trash implemented. Schema-8 plain/etymon collections remain supported.
+Updated 2026-11-27: column-width persistence across table redraws fixed; etymon
+layout review/import validation and renaming in Collections Trash implemented.
+Schema-8 plain/etymon collections remain supported.
 User acceptance testing of existing features remains incomplete.
 Workspace: `/home/hartular/Lingv/XLDB`. User-facing name: **Parallel Words**.
 Read `README.md` first, and `DEPLOYMENT.md` before deployment work.
@@ -35,6 +36,29 @@ user's translations, `paste_this.txt`, and all existing manual acceptance marks.
 Only `paste_this.txt` was untracked at the start of this implementation. No real
 collections, source workbooks, credentials, remote deployment, commit, or push
 were changed by this work.
+
+**Column widths during editing (2026-11-27)**
+
+- Tabulator's forced `fitData` redraw reapplied definition widths after saving a
+  cell. Workspace refreshes now capture actual widths before data/column changes
+  and restore them after redraw, using the existing collection-specific column
+  identities. The same helper preserves widths when revealing a hidden search
+  result or collapsing/reopening the etymon list. Live visibility, row heights,
+  scroll restoration, and Reset layout retain their existing behavior.
+- Existing browser-local layout storage still restores widths after reload;
+  in-memory widths survive cell saves when localStorage is unavailable. No
+  database/schema, translation, manual acceptance mark, or deployment changes.
+- `tests/test_column_widths_browser.js` generates disposable plain/etymon
+  collections and exercises mouse resizing of the second content column,
+  repeated cell saves/cancellation, search/clear, etymon list toggles, reload,
+  peer live updates, Reset layout, and unavailable browser storage. Running the
+  new test with HEAD's original JavaScript reproduced the reported failure:
+  the manually resized 425px column reverted to 290px after the first cell save.
+- Verification: all seven new column-width browser groups and all three existing
+  search-scroll browser groups passed against disposable workbooks/databases.
+  Six scrollbar tests, four translation-helper tests, JavaScript syntax checks,
+  and `git diff --check` passed. Real collections/workbooks, translations, and
+  manual acceptance marks were untouched. No deployment was performed.
 
 **Import review and renaming in Collections Trash (2026-11-27)**
 
