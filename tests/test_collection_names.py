@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import re
+import sqlite3
 from threading import Event
 import unittest
 from unittest.mock import patch
@@ -122,7 +123,83 @@ class CollectionNameTests(unittest.TestCase):
         result=self.rename('  New collection  ')
         self.assertEqual(result.status_code,303)
         self.assertEqual(self.catalog.get(self.a['id'])['name'],'New collection')
-        self.assertEqual(self.client.get(f"/admin/collections/{self.b['id']}/rename").status_code,404)
+        self.assertEqual(self.client.get(f"/admin/collections/{self.b['id']}/rename").status_code,200)
+
+    def test_rename_in_trash_frees_name_preserves_data_and_restores_under_new_name(self):
+        self.catalog.save_preferences('browser',self.b['id'],{'plaintext':True})
+        store=self.catalog.store(self.b['id'])
+        history=store.edit_history();workbook=workbook_bytes(store)
+        self.catalog.move_to_trash(self.b['id'],0,actor={'name':'Remover'})
+        before=self.catalog.get(self.b['id'],include_deleted=True)
+        database=self.root/'collections'/f"{self.b['id']}.sqlite3"
+        original=database.read_bytes()
+        path=f"/admin/collections/{self.b['id']}/rename"
+        target=self.form(path)
+        result=self.rename('Fashion — import greșit',path=path,target=target)
+        self.assertEqual(result.status_code,303,result.text)
+        self.assertEqual(result.location,'/admin/collections?state=deleted')
+        renamed=self.catalog.get(self.b['id'],include_deleted=True)
+        for field in ('id','database_path','created_at','deleted_at','deleted_by'):
+            self.assertEqual(renamed[field],before[field])
+        self.assertEqual(renamed['name'],'Fashion — import greșit')
+        self.assertEqual(renamed['lifecycle_revision'],2)
+        self.assertEqual(database.read_bytes(),original)
+        self.assertEqual(self.catalog.preferences('browser',self.b['id']),{'plaintext':True})
+        self.assertEqual(self.client.get(f"/collections/{self.b['id']}/").status_code,404)
+        self.assertEqual(self.catalog.suggested_name('Fashion'),'Fashion')
+        replacement=self.catalog.create('Fashion',collection_type='plain')
+        self.catalog.restore_collection(self.b['id'],2,actor={'name':'Restorer'})
+        self.assertEqual(self.catalog.get(self.b['id'])['name'],'Fashion — import greșit')
+        self.assertEqual(self.catalog.get(replacement['id'])['name'],'Fashion')
+        self.assertEqual(workbook_bytes(self.catalog.store(self.b['id'])),workbook)
+        self.assertEqual(self.catalog.store(self.b['id']).edit_history(),history)
+        audit=self.catalog.connection.execute("SELECT * FROM collection_events WHERE action='rename' AND collection_id=?",(self.b['id'],)).fetchone()
+        self.assertEqual(audit['actor_name'],'Elena')
+
+    def test_trash_rename_rejects_conflicts_and_stale_rename_restore_or_active_forms(self):
+        active_target=self.form()
+        self.catalog.move_to_trash(self.a['id'],0)
+        self.assertEqual(self.rename('Stale active form',target=active_target).status_code,409)
+        restore=f"/admin/collections/{self.a['id']}/restore"
+        restore_target=Inputs(self.client.get(restore)).values['target']
+        target=self.form()
+        trashed=self.catalog.create('Other trash')
+        self.catalog.move_to_trash(trashed['id'],0)
+        for name in ('Fashion','Other trash','',' ', 'bad\nname'):
+            with self.subTest(name=name):
+                self.assertEqual(self.rename(name,target=target).status_code,409)
+        self.assertEqual(self.rename('Mistaken import',target=target).status_code,303)
+        self.assertEqual(self.rename('Replay',target=target).status_code,409)
+        self.assertEqual(self.post(restore,{'target':restore_target}).status_code,409)
+        renamed_target=self.form()
+        self.catalog.restore_collection(self.a['id'],2)
+        self.assertEqual(self.rename('Stale Trash form',target=renamed_target).status_code,409)
+        self.assertEqual(self.catalog.get(self.a['id'])['name'],'Mistaken import')
+
+    def test_trash_rename_requires_admin_csrf_and_does_not_open_the_database(self):
+        self.catalog.move_to_trash(self.a['id'],0)
+        target=self.form()
+        anonymous=self.app.test_client()
+        self.assertEqual(anonymous.get(self.path).status_code,302)
+        self.assertEqual(anonymous.post(self.path,data={'name':'Denied','target':target}).status_code,303)
+        self.assertEqual(self.client.post(self.path,data={'name':'Denied','target':target}).status_code,403)
+        with patch.object(self.catalog,'store',side_effect=AssertionError('Trash database was opened')):
+            self.assertEqual(self.rename('Archived mistake',target=target).status_code,303)
+        target=self.form()
+        with self.client.session_transaction() as state:state['admin_csrf']='new-login'
+        self.assertEqual(self.rename('Wrong login',target=target).status_code,409)
+
+    def test_trash_rename_is_catalog_only_even_with_missing_file_and_rolls_back_audit_failure(self):
+        self.catalog.move_to_trash(self.a['id'],0)
+        target=self.form()
+        with patch.object(self.catalog,'_event',side_effect=sqlite3.OperationalError('audit failure')):
+            self.assertEqual(self.rename('Rolled back',target=target).status_code,503)
+        self.assertEqual(self.catalog.get(self.a['id'],include_deleted=True)['name'],'Gastronomy')
+        self.store.close();self.catalog._stores.pop(self.a['id'])
+        database=self.root/'collections'/f"{self.a['id']}.sqlite3"
+        database.unlink()
+        self.assertEqual(self.rename('Missing file retained in Trash',target=target).status_code,303)
+        self.assertFalse(database.exists())
 
     def test_open_editor_blocks_even_an_earlier_form_until_it_is_closed(self):
         target=self.form()

@@ -9,8 +9,8 @@ the collections and stores browser preferences.
 Read [HANDOFF.md](HANDOFF.md) for development continuity and
 [DEPLOYMENT.md](DEPLOYMENT.md) before deployment work.
 Use [MANUAL_TESTING.md](MANUAL_TESTING.md) for the user acceptance checklist.
-The checklist currently marks T01–T16 and T81–T82 complete; the remaining 88 of
-106 tasks, including plain-table checks T99–T106, are pending. Automated test results are
+The checklist currently marks T01–T16 and T81–T82 complete; the remaining 90 of
+108 tasks, including import-review/Trash-rename checks T107–T108, are pending. Automated test results are
 recorded separately in HANDOFF.md and do not change user acceptance status.
 Administration is available at `/admin/` (also linked from the page header).
 See [ADMIN_DESIGN.md](ADMIN_DESIGN.md) for its interface and access rules; the
@@ -86,9 +86,15 @@ suggestions follow worksheet changes; a name you type is retained. **Suggest nam
 for worksheet** refreshes the suggestion and also works without JavaScript.
 
 **Admin → Collections → Rename collection** changes an active collection's name.
-It requires a unique name and is blocked while any cell editor is open in that
-collection. Edit mode without an open cell is allowed; editors in other
-collections do not block it. Closing/Cancel releases the restriction. Renaming
+**Collections Trash → Rename collection** changes a removed collection's name
+without restoring it, freeing its previous name for a corrected import. It stays
+in Trash with the same ID, contents, history, and preferences; later restoration
+uses its new name. Names must remain unique across active collections and Trash.
+Renaming a trashed collection changes only the catalog and does not open its
+retained database. Old rename/restoration forms must be refreshed after a rename.
+An active collection rename requires a unique name and is blocked while any cell
+editor is open in that collection. Edit mode without an open cell is allowed;
+editors in other collections do not block it. Closing/Cancel releases the restriction. Renaming
 preserves the collection's ID/bookmarks, workbook, content, history, Trash, and
 preferences. An already-open collection page picks up its new name on the next
 live refresh. The main header prominently shows only the collection name; in
@@ -124,8 +130,16 @@ in the selected worksheet abort import. Text, spacing, line breaks, and supporte
 rich fonts are retained; source backgrounds are ignored. Formula expressions
 become literal text. **Import review** lists formula coordinates for all worksheets, including before
 a different worksheet is selected without JavaScript. **Review worksheet** also
-checks the selected plain-sheet layout. Formula warnings do not block import. CLI imports print formula
-coordinates as warnings and keep the formulas as literal text. Source files are never changed.
+checks the selected table type's layout. When **Etymon table** is selected, it
+checks ETIMON/ markers in column A, headed data columns, duplicate headings,
+and content before the first marker. Data only in column A without a marker
+is rejected too. Errors identify rows/cells and suggest **Plain table** for
+ordinary rows; the selected type and typed name stay unchanged. Empty/header-only
+worksheets and marker-only etymon sections remain valid. A successful review
+confirms validity without creating a collection or consuming the upload. The
+same checks run on import even when review is skipped. Formula warnings do not
+block import. CLI imports print formula coordinates as warnings and keep the
+formulas as literal text. Source files are never changed.
 
 Plain rows have no etymon membership, category, or label column. Double-click any
 content cell in Edit mode, including the first column, to use the shared rich-text
@@ -311,7 +325,8 @@ The overview and collection selector lead to:
   both collection selectors; existing bookmarks return 404 until restoration.
   Reload an already-open page to update its collection chooser. Restore from
   Collections Trash with the original IDs, database, workbook, content, history,
-  preferences, and row/etymon Trash. Names remain reserved; there is no permanent
+  preferences, and row/etymon Trash. Names remain reserved until a collection is renamed in Trash; its previous name
+  then becomes available. Restoration uses the current name. There is no permanent
   deletion. Collections Trash is separate from the selected collection's row Trash.
 - **Passwords:** change either global password after re-entering the current
   administrator password. Changing the edit password revokes editor logins while
@@ -646,6 +661,7 @@ or repair them automatically.
 | --- | --- |
 | Missing/unreadable file, unsupported Excel format, corrupt archive, or nonexistent sheet | Startup stops with an error; the command exits with status 2. Use `.xlsx` or `.xlsm`, not legacy `.xls`. |
 | Data before the first `ETIMON/` marker | Startup stops with the offending row number. |
+| Data only in column A, with no `ETIMON/` marker | Review/import stops with a missing-marker error and the first populated row; select Plain table for ordinary rows. |
 | Populated data cell without a heading in row 1 | Startup stops with the cell coordinate. |
 | Duplicate column headings | Startup stops with the heading and both header-cell coordinates. Names are compared exactly. |
 | Empty sheet, or headings/labels without data cells | The app starts with an empty collection. |

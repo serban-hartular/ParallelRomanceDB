@@ -202,8 +202,11 @@ def create_admin_blueprint(app, access, catalog, single_store):
     @blueprint.route('/collections/<collection_id>/rename',methods=['GET','POST'])
     def rename_collection(collection_id):
         require_catalog()
-        store = select(collection_id)
-        entry = catalog.get(collection_id)
+        try:
+            entry = catalog.get(collection_id,include_deleted=True)
+        except KeyError:
+            abort(404,description=_('Unknown collection.'))
+        store = None if entry['deleted_at'] else select(collection_id)
         target = [collection_id,'rename',entry['lifecycle_revision'],session['admin_csrf']]
         name, error, status = request.form.get('name',entry['name']), None, 200
         if request.method=='POST':
@@ -220,9 +223,10 @@ def create_admin_blueprint(app, access, catalog, single_store):
                 error, status = _('The collection could not be renamed. Check server storage and permissions.'), 503
             else:
                 flash(_('Collection renamed.'),'success')
-                return redirect(url_for('admin.manage_collections'),code=303)
+                destination = url_for('admin.manage_collections',state='deleted') if entry['deleted_at'] else url_for('admin.manage_collections')
+                return redirect(destination,code=303)
         return render_template('admin/collection_rename.html',section='collections',entry=entry,
-            name=name,error=error,editing=bool(data.active_editors(store)),
+            name=name,error=error,editing=bool(store is not None and data.active_editors(store)),
             target=collection_targets.dumps(target)),status
 
     @blueprint.route('/collections/import',methods=['GET','POST'])
@@ -271,10 +275,21 @@ def create_admin_blueprint(app, access, catalog, single_store):
                         if collection_type == 'plain':
                             from plain_table import read_plain
                             read_plain(path,sheet)
+                        elif collection_type == 'etymon':
+                            from extract_sheet import excel_to_dataframe
+                            try:
+                                excel_to_dataframe(path,sheet)
+                            except ValueError as exception:
+                                if not exception.args or not isinstance(exception.args[0],InterfaceText):
+                                    raise
+                                raise ValueError(_('The worksheet does not match the etymon-table layout. {reason} If it contains ordinary rows, select Plain table.',
+                                                   reason=str(exception))) from None
+                        else:
+                            raise ValueError(_('Choose an etymon table or a plain table.'))
                         if request.form.get('action') == 'review':
                             return render_template('admin/collection_import.html',section='collections',upload=record,
                                 token=token,name=name,sheet=sheet,error=None,suggestions=suggestions,
-                                collection_type=collection_type,warnings=warnings)
+                                collection_type=collection_type,warnings=warnings,reviewed=True)
                         entry = catalog.create(name,path,sheet,actor=g.admin,collection_type=collection_type)
                     except import_errors as exception:
                         error = _('Import failed; no collection was created. ') + (str(exception) if exception.args and isinstance(exception.args[0], InterfaceText) else _('Check that it is a valid, unencrypted Excel workbook.'))

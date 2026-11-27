@@ -2574,5 +2574,25 @@
   "In plain tables, formulas become literal text. These warnings do not prevent import. Remove formulas upstream if needed.": {
     "en": "In plain tables, formulas become literal text. These warnings do not prevent import. Remove formulas upstream if needed.",
     "ro": "În tabelele simple, formulele devin text literal. Aceste avertismente nu împiedică importul. Eliminați formulele din fișierul sursă dacă este necesar."
+  },
+  "Worksheet {sheet} has data but no ETIMON/ marker in column A. The first populated row is {row}.": {
+    "en": "Worksheet {sheet} has data but no ETIMON/ marker in column A. The first populated row is {row}.",
+    "ro": "Foaia {sheet} conține date, dar nu are niciun marcaj ETIMON/ în coloana A. Primul rând cu date este {row}."
+  },
+  "The worksheet does not match the etymon-table layout. {reason} If it contains ordinary rows, select Plain table.": {
+    "en": "The worksheet does not match the etymon-table layout. {reason} If it contains ordinary rows, select Plain table.",
+    "ro": "Foaia de calcul nu respectă structura unui tabel de etimoane. {reason} Dacă are rânduri obișnuite, selectați Tabel simplu."
+  },
+  "Removed collections retain their workbook, contents, formatting, history, and row/etymon Trash. Rename one to free its previous name, or restore it under its current name. Names remain unique across active collections and Trash. There is no permanent deletion.": {
+    "en": "Removed collections retain their workbook, contents, formatting, history, and row/etymon Trash. Rename one to free its previous name, or restore it under its current name. Names remain unique across active collections and Trash. There is no permanent deletion.",
+    "ro": "Colecțiile eliminate își păstrează registrul de lucru, conținutul, formatarea, istoricul și Coșul de rânduri/etimoane. Redenumiți o colecție pentru a elibera numele anterior sau restaurați-o cu numele actual. Numele rămân unice între colecțiile active și cele din Coș. Nu există ștergere definitivă."
+  },
+  "Renaming this collection frees its previous name. It stays in Collections Trash and will be restored under its new name.": {
+    "en": "Renaming this collection frees its previous name. It stays in Collections Trash and will be restored under its new name.",
+    "ro": "Redenumirea acestei colecții eliberează numele anterior. Colecția rămâne în Coșul de colecții și va fi restaurată cu noul nume."
+  },
+  "The worksheet layout is valid for the selected table type. No collection has been created yet.": {
+    "en": "The worksheet layout is valid for the selected table type. No collection has been created yet.",
+    "ro": "Structura foii de calcul este validă pentru tipul de tabel selectat. Nu a fost creată încă nicio colecție."
   }
 }

@@ -116,9 +116,14 @@ class CollectionCatalog:
         return candidate
 
     def rename(self, collection_id, name, revision, *, actor=None):
-        """Rename an active collection while excluding concurrent cell leases."""
+        """Rename active or trashed collections without changing their lifecycle."""
         name = self._name(name)
         with self._lock:
+            entry = self.get(collection_id,include_deleted=True)
+            if entry['deleted_at']:
+                # A Trash rename changes catalog metadata only. Do not open or
+                # migrate its retained database, even if that file is missing.
+                return self._rename_entry(collection_id,name,revision,actor)
             store = self.store(collection_id)
             # Keep the collection write lock until the catalog update commits.
             # A lease acquired through another SQLite connection cannot race it.
@@ -126,18 +131,21 @@ class CollectionCatalog:
             with store.transaction(write=True):
                 if store.connection.execute("SELECT 1 FROM edit_history WHERE status='active' LIMIT 1").fetchone():
                     raise ValueError(_('This collection is being edited. Ask editors to close their cell editors before renaming it.'))
-                try:
-                    with self.transaction():
-                        entry = self.get(collection_id)
-                        if entry['lifecycle_revision'] != revision:
-                            raise ValueError(_('This collection changed. Reload the rename form and try again.'))
-                        if name != entry['name']:
-                            self.connection.execute('''UPDATE collections SET name=?,
-                                lifecycle_revision=lifecycle_revision+1 WHERE id=?''',(name,collection_id))
-                            self._event(collection_id,'rename',actor)
-                        return self.get(collection_id)
-                except sqlite3.IntegrityError:
-                    raise ValueError(_('That collection name is already in use, including Collections Trash.')) from None
+                return self._rename_entry(collection_id,name,revision,actor)
+
+    def _rename_entry(self, collection_id, name, revision, actor):
+        try:
+            with self.transaction():
+                entry = self.get(collection_id,include_deleted=True)
+                if entry['lifecycle_revision'] != revision:
+                    raise ValueError(_('This collection changed. Reload the rename form and try again.'))
+                if name != entry['name']:
+                    self.connection.execute('''UPDATE collections SET name=?,
+                        lifecycle_revision=lifecycle_revision+1 WHERE id=?''',(name,collection_id))
+                    self._event(collection_id,'rename',actor)
+                return self.get(collection_id,include_deleted=True)
+        except sqlite3.IntegrityError:
+            raise ValueError(_('That collection name is already in use, including Collections Trash.')) from None
 
     def register(self, name, database_path, *, actor=None):
         name = self._name(name)

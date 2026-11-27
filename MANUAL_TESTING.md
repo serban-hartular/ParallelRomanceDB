@@ -1,13 +1,13 @@
 # Parallel Words: manual test checklist
 
-This checklist covers the application as implemented on 2026-11-25. The
+This checklist covers the application as implemented on 2026-11-27. The
 admin interface is available at `/admin/` and described separately in
 [ADMIN_DESIGN.md](ADMIN_DESIGN.md). Tasks T60–T80 cover its implemented workflows.
 
-## Current testing status — 2026-11-25
+## Current testing status — 2026-11-27
 
-**The checklist currently marks T01–T16 and T81–T82 complete. The other 88 of
-106 tasks remain pending, including plain-table checks T99–T106.** Browser/date/environment
+**The checklist currently marks T01–T16 and T81–T82 complete. The other 90 of
+108 tasks remain pending, including import-review/Trash-rename checks T107–T108.** Browser/date/environment
 details for the checked tasks have not yet been recorded below. Existing checkbox
 marks are preserved; automated checks do not change user acceptance status.
 
@@ -21,6 +21,7 @@ marks are preserved; automated checks do not change user acceptance status.
 | Import name suggestions, renaming restrictions, and prominent collection headings | T91–T93 | Pending |
 | Diacritic/regex modes, normalized queries, highlights, errors, and saved/live searches | T94–T98 | Pending |
 | Plain import, editing, rows/columns, sort/search, irreversible deletion, and exports | T99–T106 | Pending |
+| Etymon import review and renaming collections in Trash to reuse a name | T107–T108 | Pending |
 
 Automated verification results are recorded in [HANDOFF.md](HANDOFF.md). These
 checks do not complete any task in this **user** checklist or confirm behavior
@@ -319,6 +320,13 @@ These checks remain pending user acceptance. Test both Romanian and English.
 - [ ] **T105 — Plain and mixed Excel exports.** Apply a narrow search and view sort, hide columns, then export. Actual Excel should open without repair warnings. All active database rows must appear in stored order with all remaining columns in shared order. Headers, blanks, numbers with leading zeroes, references, and formula-looking strings must be actual text. Check rich fonts/newlines, no source backgrounds, appended/renamed/moved/deleted columns, and deleted/recovered rows. Single export must preserve unrelated sheets; combined export must support mixed plain/etymon collections. Original workbook copies must remain unchanged.
 - [ ] **T106 — Administration and deployment regression.** In both languages and without JavaScript, create/import/rename/remove/restore plain collections and inspect their history, row Trash, and active editors. Confirm that no etymon grouping or category is shown for plain rows. On a disposable deployment copy, verify the schema-7-to-8 upgrade, retained etymon data, protected editing/columns, and both export modes through the existing HTTPS proxy. Do not use real collections for deletion testing.
 
+## Import correction and names in Collections Trash
+
+Use disposable uploads and collections. These checks remain pending.
+
+- [ ] **T107 — Review catches the wrong table type.** Upload a headed plain worksheet with ordinary words in column A, including a version with no other data columns. Leave Etymon table selected and click Review worksheet. It should report that the layout does not match, identify the relevant row/cell or missing ETIMON/ marker, and suggest Plain table. The selected type and custom collection name must remain unchanged, with no collection created. Select Plain table, review successfully, and import from the same staged upload. Repeat with data before a marker, duplicate data-column headings, and populated unheaded cells; Import worksheet must reject these errors even if Review worksheet was skipped. Empty/header-only sheets and marker-only etymon sections should remain valid. Check Romanian, English, and JavaScript disabled. Formula warnings remain nonblocking.
+- [ ] **T108 — Rename in Trash and reuse the name.** Remove a disposable collection, then choose Rename collection in Collections Trash. Cancel first, then try a blank name and names used by active and other trashed collections; these must fail. Rename it to an archive/mistake name. It must remain in Trash with unchanged ID, data, history, and preferences, and the previous name should immediately be available for a corrected import. Restore the archived collection afterward: it should retain the archive name and coexist with the corrected import. Old rename and restoration forms from before the rename must fail. Verify the administrator restriction, Romanian/English messages, and the complete workflow with JavaScript disabled. Active collection renaming must still be blocked by an open cell editor in that collection.
+
 ## Report a failure
 
 Leave failed or unrun tasks unchecked and record their outcome below. If a task
@@ -328,7 +336,7 @@ task as passed. Update the status above as actual results become available.
 | Task | Outcome (pass/fail/not applicable) | Date / browser / environment | Notes or issue |
 | --- | --- | --- | --- |
 | T01–T16, T81–T82 | Checked complete in the checklist | Not recorded | Existing user marks preserved; details pending |
-| Remaining tasks | Pending | — | Includes language T85–T90, collection names T91–T93, search T94–T98, and plain tables T99–T106 |
+| Remaining tasks | Pending | — | Includes language T85–T90, collection names T91–T93, search T94–T98, plain tables T99–T106, and import corrections T107–T108 |
 
 Record a short reproduction such as:
 

@@ -288,7 +288,9 @@ def excel_to_dataframe(
     columns, including observations and conclusions. Whitespace-only cells
     are skipped. Populated cells without a column heading or preceding
     etymon raise ValueError instead of being silently discarded. Duplicate
-    column headings also raise ValueError; headings are compared exactly.
+    column headings also raise ValueError; headings are compared exactly. Data
+    only in column A without any etymon marker is also rejected. Empty/header-only
+    sheets and marker-only etymon sections remain valid.
 
     content contains escaped HTML with font formatting (including rich-text
     runs, colors, size, bold, italics, underlining, strike, and sub/superscript)
@@ -342,7 +344,10 @@ def excel_to_dataframe(
         etymon_positions = {}
         row_labels = []
         counts = Counter()
+        first_populated_row = None
         for row in sheet.iter_rows(min_row=2):
+            if first_populated_row is None and any(cell.value is not None and str(cell.value).strip() for cell in row):
+                first_populated_row = row[0].row
             row_label = row[0].value
             if row_label is not None and str(row_label).strip():
                 label = str(row_label)
@@ -379,6 +384,10 @@ def excel_to_dataframe(
                     'nodiacritics_plaintext': remove_diacritics(plaintext),
                     'background_color': background_color,
                 })
+
+        if first_populated_row is not None and not etymon_positions:
+            raise ValueError(_('Worksheet {sheet} has data but no ETIMON/ marker in column A. The first populated row is {row}.',
+                               sheet=sheet.title, row=first_populated_row))
 
         frame = pd.DataFrame.from_records(records, columns=columns)
         frame.attrs['sheet_name'] = sheet.title

@@ -1,8 +1,7 @@
 # XLDB development handoff
 
-Updated 2026-11-25: plain-table collections implemented alongside etymon tables,
-including schema-8 migration, editing/search/sort, shared columns, irreversible
-column cleanup, administration, and text-only single/mixed Excel exports.
+Updated 2026-11-27: etymon layout review/import validation and renaming in
+Collections Trash implemented. Schema-8 plain/etymon collections remain supported.
 User acceptance testing of existing features remains incomplete.
 Workspace: `/home/hartular/Lingv/XLDB`. User-facing name: **Parallel Words**.
 Read `README.md` first, and `DEPLOYMENT.md` before deployment work.
@@ -11,12 +10,12 @@ Read `README.md` first, and `DEPLOYMENT.md` before deployment work.
 
 MANUAL_TESTING.md currently marks **T01–T16 and T81–T82 complete**; preserve
 these user checkbox marks. Details (browser/date/environment) have not been
-entered in its result table. The other **88 of 106 tasks remain unchecked and
+entered in its result table. The other **90 of 108 tasks remain unchecked and
 pending**, including all administrator tasks T60–T80, language tasks T85–T90,
-collection-name tasks T91–T93, search-mode tasks T94–T98, and plain-table tasks T99–T106. Agent-run automated tests and screenshot reviews do not
+collection-name tasks T91–T93, search-mode tasks T94–T98, plain-table tasks T99–T106, and import-correction tasks T107–T108. Agent-run automated tests and screenshot reviews do not
 complete user acceptance tasks.
 
-The latest disposable full Python verification passed 304 tests. Final focused
+The latest disposable full Python verification passed 315 tests. Final focused
 checks and browser groups are recorded in the plain-table milestone below.
 The earlier scrolling feature passed 44 focused tests and 16 browser groups.
 Scrollbar and JavaScript syntax checks also passed. Browser verification details
@@ -36,6 +35,47 @@ user's translations, `paste_this.txt`, and all existing manual acceptance marks.
 Only `paste_this.txt` was untracked at the start of this implementation. No real
 collections, source workbooks, credentials, remote deployment, commit, or push
 were changed by this work.
+
+**Import review and renaming in Collections Trash (2026-11-27)**
+
+- Review worksheet now validates both selected types. For etymon tables, it uses
+  the same `excel_to_dataframe()` parser as actual import. Missing ETIMON/ markers,
+  data before the first marker, duplicate headed data columns, and populated
+  unheaded cells produce localized inline alerts with row/cell details and a
+  suggestion to choose Plain table for ordinary rows. The selected type and
+  custom name remain unchanged, and the upload remains available for correction.
+  Success displays a localized status without creating a collection. Import
+  repeats validation even if review was skipped. Formula warnings stay nonblocking.
+- The etymon parser now rejects label-only data with no marker, closing the case
+  where an ordinary one-column sheet could silently become an empty etymon
+  collection. Empty/header-only sheets and marker-only etymon sections remain
+  valid. Existing collection databases are reopened as usual without reimport.
+- Collections Trash now offers Rename collection. It changes catalog metadata
+  only, preserves removal state/ID/path/data/history/preferences, and frees the
+  previous name immediately. Restoration uses the new name, so the archived
+  mistaken import and a corrected import can coexist. Active and trashed names
+  remain globally unique. Rename events retain administrator attribution; the
+  name, lifecycle revision, and audit commit in one catalog transaction. Old
+  rename/restore forms fail after a rename. Renaming in Trash does not open or
+  migrate the retained collection database, and even works if that file is missing.
+  Active collection renaming retains its existing cell-lease guard.
+- New messages are appended to translations.json, preserving previous values.
+  Manual tasks T107–T108 are new and unchecked; all existing marks remain intact.
+  No schema, production dependency, or deployment configuration changes are needed.
+  `paste_this.txt` and the untracked `data/` existed at the start and were preserved.
+  Real workbooks, databases, credentials, and remote deployment were not touched.
+- Verification: all **315 Python tests** passed in the disposable source snapshot
+  `/tmp/xldb-import-trash-full-_c_kepyx`, using generated workbooks/databases and
+  the historical `e3112e5:db/example.xlsx` fixture recovered read-only from Git.
+  The initial 62 focused checks also passed. All five collection-name browser
+  groups passed, including the complete JavaScript-disabled wrong-type review,
+  Trash rename, name reuse, and restore workflow, plus existing active-cell lease
+  restrictions, live headers, mobile, and Romanian controls. Translation catalog
+  completeness/substitution and browser-script syntax checks passed. All 644
+  previous translations and 106 previous manual marks were verified unchanged.
+  Temporary Playwright 1.56.1/Chromium were installed under `/tmp/xldb-browser`
+  because the previous test harness had been removed. These checks do not count
+  as user acceptance or remote deployment verification.
 
 **Plain-table implementation (2026-11-25)**
 
@@ -354,7 +394,7 @@ Suggested implementation and verification path:
 > `paste_this.txt`, and existing manual acceptance marks. Tests use disposable
 > data only; real local/remote collections have not been modified by this work.
 > Read DEPLOYMENT.md before deployment. User acceptance remains pending for
-> 88 of 106 tasks, including the new T99–T106 plain-table checks.
+> 90 of 108 tasks, including T99–T106 plain-table and T107–T108 import-correction checks.
 
 **Implemented application reference (before plain-table work)**
 
@@ -1242,12 +1282,12 @@ may be affected by that helper's openpyxl conversion.
 
 **Verification and environment**
 
-User manual acceptance: **T01–T16 and T81–T82 checked; 88 of 106 tasks pending**,
+User manual acceptance: **T01–T16 and T81–T82 checked; 90 of 108 tasks pending**,
 including all administrator, localization, collection-name, and new search-mode tasks. The checks below are agent-run and do
 not change user acceptance status.
 
-Latest full Python verification: 304 tests passed in the disposable snapshot
-`/tmp/xldb-plain-full-idddwzih`, using the project's Python at
+Latest full Python verification: 315 tests passed in the disposable snapshot
+`/tmp/xldb-import-trash-full-_c_kepyx`, using the project's Python at
 `/home/hartular/Lingv/XLDB/.venv/bin/python`. After the final escaped-Unicode
 literal refinement, the focused search/highlighting/localization subset passed
 34 tests. The legacy `db/example.xlsx` fixture was recovered read-only from

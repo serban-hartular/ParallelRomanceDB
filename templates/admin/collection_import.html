@@ -2,6 +2,7 @@
 {% block title %}{{ _("Choose worksheet") }}{% endblock %}
 {% block content %}
 <h1>{{ _("Choose worksheet") }}</h1><p>{{ _("Workbook:") }} <strong>{{ upload.filename }}</strong>{{ _(". Import one worksheet into a new collection. Other worksheets remain in its export template.") }}</p>
+{% if reviewed %}<p class="notice" role="status">{{ _('The worksheet layout is valid for the selected table type. No collection has been created yet.') }}</p>{% endif %}
 <form class="panel login-panel" method="post">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 <input type="hidden" id="default-name" name="default_name" value="{{ suggestions.get(sheet,'') }}">
