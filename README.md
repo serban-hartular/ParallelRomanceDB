@@ -81,6 +81,13 @@ live updates in either table type, and return after reloading. **Reset layout**
 clears the saved layout. If browser storage is unavailable, widths still remain
 in place during the current page session.
 
+Selecting an etymon keeps the left list at its current scroll position. Previous/
+next navigation reveals the selected item only when it would be offscreen; a
+reload reveals the remembered selection. The selected item has a green edge and
+an arrow; hovering another item does not mark it as selected. Cell saves, display
+switches, and live updates keep the list position, including when deliberately
+scrolled away from the selection. New searches start at their first result.
+
 No collections are imported automatically. An empty catalog shows an empty
 landing page until an administrator creates a collection. **Admin → Collections**
 creates empty collections, imports Excel worksheets, and manages recoverable

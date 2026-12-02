@@ -1,7 +1,7 @@
 # XLDB development handoff
 
-Updated 2026-11-27: column-width persistence across table redraws fixed; etymon
-layout review/import validation and renaming in Collections Trash implemented.
+Updated 2026-12-02: etymon list scroll/selection persistence fixed. Column-width
+persistence, import layout validation and renaming in Collections Trash remain implemented.
 Schema-8 plain/etymon collections remain supported.
 User acceptance testing of existing features remains incomplete.
 Workspace: `/home/hartular/Lingv/XLDB`. User-facing name: **Parallel Words**.
@@ -36,6 +36,41 @@ user's translations, `paste_this.txt`, and all existing manual acceptance marks.
 Only `paste_this.txt` was untracked at the start of this implementation. No real
 collections, source workbooks, credentials, remote deployment, commit, or push
 were changed by this work.
+
+**Etymon list position and selection (2026-12-02)**
+
+- Reproduced the reported GELEE navigation failure with a generated 70-etymon
+  workbook: clicking GELEE kept the correct server-rendered selection, heading,
+  table data and document title, but reset the list from scrollTop 1820 to zero.
+  The hover style also showed the same arrow as selection; this could explain
+  another item (such as SOUFFLE) appearing selected, though no actual wrong-ID
+  selection was reproduced.
+- Before workspace replacement, capture the visible list position, applied search
+  scope, collection and selected ID. Restore it after the new list is laid out,
+  including cell saves, display changes, live updates and HTML-table fallback.
+  A new search resets the list; initial loads/navigation reveal an offscreen
+  selection with only the necessary scroll. Updates to the same selection retain
+  a deliberately scrolled-away list. Collapsed lists keep their last visible
+  position and reveal a newly selected item on reopening. No database schema,
+  browser-storage key or translation changes.
+- Selection is now visually distinct with a green inset edge and stronger border.
+  Only the actual `.is-selected` item shows the arrow; hover no longer imitates
+  selection. The server still supplies the single selected class/aria-current
+  from the same ID as the displayed etymon; no client-side guessing is added.
+- `tests/test_results_list_browser.js` uses only disposable workbook/catalog/
+  collection files. It checks GELEE versus ASPIC/SOUFFLE, list and keyboard
+  navigation, scrollbar state, collapse/display switches, saves, peer refresh,
+  deliberately scrolled-away lists, reload, collapsed navigation, filtered/empty
+  results, Clear, and Tabulator-unavailable fallback. Existing untracked
+  `run_local.sh` and `tutorial/`, user translations and manual acceptance marks
+  were preserved. No real databases/workbooks or deployment were changed.
+- Verification: all six new results-list browser groups, eight existing live-
+  update groups and three existing search-scroll groups passed (**17 browser
+  groups**), plus six scrollbar unit tests, JavaScript syntax checks and
+  `git diff --check`. The final results-list run included real keyboard activation
+  of previous/next links and scrollbar aria-valuenow checks. Translations and
+  MANUAL_TESTING.md were verified byte-identical to HEAD; no user acceptance
+  checkbox was changed.
 
 **Column widths during editing (2026-11-27)**
 

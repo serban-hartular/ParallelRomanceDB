@@ -8,6 +8,7 @@
   let active = null;
   let scrollbars = null;
   let resultsScrollbars = null;
+  let resultsView = null;
   let updates = Promise.resolve();
   let resultsHidden = false;
   let workspaceBusy = false;
@@ -87,7 +88,6 @@
         etimon:payload.etimon,
         scroll:viewport ? {left:viewport.scrollLeft,top:viewport.scrollTop} : null,
         columns:active ? columnLayout(active) : new Map(),
-        resultsTop:workspace.querySelector('#results-viewport')?.scrollTop || 0,
         windowX:window.scrollX, windowY:window.scrollY,
       };
       workspaceBusy = true;
@@ -710,8 +710,6 @@
 
     htmx.process(document.querySelector(".site-header"));
     htmx.process(document.querySelector(".search-panel"));
-    const resultsViewport = workspace.querySelector('#results-viewport');
-    if (liveView && resultsViewport) resultsViewport.scrollTop = liveView.resultsTop;
     const element = document.getElementById("etimon-grid");
     if (!element) {
       destroyGrid();
@@ -817,6 +815,37 @@
     resultsScrollbars?.schedule();
   }
 
+  function rememberResultsPosition(workspace) {
+    const viewport = workspace?.querySelector('#results-viewport');
+    // Hidden panels report zero dimensions/scroll. Keep their last visible view.
+    if (!viewport?.clientHeight) return;
+    const payload = JSON.parse(workspace.querySelector('.workspace-data').textContent);
+    resultsView = {dataset:payload.dataset, criteria:JSON.stringify(payload.criteria),
+      etimon:payload.etimon, top:viewport.scrollTop};
+  }
+
+  function restoreResultsPosition(workspace, newWorkspace = false) {
+    const viewport = workspace.querySelector('#results-viewport');
+    if (!viewport?.clientHeight) return;
+    const payload = JSON.parse(workspace.querySelector('.workspace-data').textContent);
+    const sameResults = resultsView?.dataset === payload.dataset
+      && resultsView.criteria === JSON.stringify(payload.criteria)
+      && !(newWorkspace && workspace.dataset.revealResults === 'true');
+    viewport.scrollTop = sameResults ? resultsView.top : 0;
+    // Keep an intentionally scrolled-away list during edits/live refreshes.
+    // Initial loads and navigation reveal the selection only if it is offscreen.
+    if (!sameResults || resultsView.etimon !== payload.etimon) {
+      const selected = viewport.querySelector('.etimon-link[aria-current="true"]');
+      if (selected) {
+        const bounds = viewport.getBoundingClientRect(), item = selected.getBoundingClientRect();
+        if (item.top < bounds.top || item.height > viewport.clientHeight) viewport.scrollTop += item.top - bounds.top;
+        else if (item.bottom > bounds.top + viewport.clientHeight) viewport.scrollTop += item.bottom - bounds.top - viewport.clientHeight;
+      }
+    }
+    rememberResultsPosition(workspace);
+    resultsScrollbars?.schedule();
+  }
+
   function initialize() {
     const clearQuery = document.querySelector('[data-clear-query]');
     if (clearQuery) {
@@ -829,6 +858,7 @@
       if (workspace.dataset.revealResults === "true") resultsHidden = false;
       syncResultsPanel(workspace);
       bindResultsScrollbars(workspace);
+      restoreResultsPosition(workspace, true);
       workspace.dataset.initialized = "true";
       scheduleWorkspace(workspace, false, liveSwapState);
     }
@@ -1005,8 +1035,10 @@
     });
     if (event.target.closest("[data-toggle-results]")) {
       const workspace = document.getElementById("workspace");
+      if (!resultsHidden) rememberResultsPosition(workspace);
       resultsHidden = !resultsHidden;
       syncResultsPanel(workspace);
+      if (!resultsHidden) restoreResultsPosition(workspace);
       if (active && !active.updating) {
         redrawGrid(active);
         active.table.getRows().forEach(row => restoreRowHeight(active, row));
@@ -1313,6 +1345,7 @@
 
   document.addEventListener("htmx:load", initialize);
   document.addEventListener("htmx:beforeCleanupElement", event => {
+    if (event.detail.elt.id === 'workspace') rememberResultsPosition(event.detail.elt);
     if (resultsScrollbars && event.detail.elt === resultsScrollbars.frame) bindResultsScrollbars(null);
     if (scrollbars && event.detail.elt === scrollbars.frame) bindScrollbars(null, null);
     if (active && event.detail.elt === active.element) destroyGrid();
