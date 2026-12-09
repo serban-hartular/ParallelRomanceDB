@@ -13,12 +13,21 @@ const python=process.env.XLDB_PYTHON||path.join(root,'.venv/bin/python');
 const source=`
 import json,sys
 from pathlib import Path
+from openpyxl import Workbook
+from openpyxl.styles import Font, Alignment
 from collection_catalog import CollectionCatalog
 from main import create_app
 from waitress import create_server
 directory=Path(sys.argv[1]);catalog=CollectionCatalog(directory/'catalog.sqlite3')
-a=catalog.create('First collection');b=catalog.create('Second collection')
-catalog.store(a['id']).add_etymon('  premier  ')
+book=Workbook();sheet=book.active;sheet.title='Terms'
+sheet.append(['Label','LIMBA FRANCEZĂ','Notes'])
+sheet.append(['ETIMON/','  premier  ','NEPRELUAT încă'])
+sheet['C2'].font=Font(name='Times New Roman',size=12,color='0000FF')
+sheet['C2'].alignment=Alignment(horizontal='center')
+book.create_sheet('Omitted template sheet')['A1']='not selected'
+source=directory/'source.xlsx';book.save(source);book.close()
+a=catalog.create('First collection',source,'Terms');b=catalog.create('Second collection')
+catalog.store(a['id']).add_row(1,'SENSURI DE BAZĂ','long text ' * 600)
 catalog.store(b['id']).add_etymon('deuxième')
 catalog.close()
 app=create_app(catalog_path=directory/'catalog.sqlite3')
@@ -42,6 +51,25 @@ async function main(){
   await html.screenshot({path:'/tmp/xldb-export-html.png'});
   assert.equal(await html.getByLabel('First collection',{exact:true}).isChecked(),true);
   assert.equal(await html.getByLabel('Second collection',{exact:true}).isChecked(),false);
+  const singleEvent=html.waitForEvent('download');
+  await html.getByRole('button',{name:'Download Excel',exact:true}).click();
+  const single=await singleEvent;
+  execFileSync(python,['-c',`
+from openpyxl import load_workbook
+from io import BytesIO
+from pathlib import Path
+import sys
+book=load_workbook(BytesIO(Path(sys.argv[1]).read_bytes()),rich_text=True)
+assert book.sheetnames==['Terms']
+sheet=book.active
+assert sheet['C2'].font.name=='Times New Roman'
+assert sheet['C2'].font.color.rgb=='FF0000FF'
+assert sheet['C2'].alignment.horizontal=='left'
+assert sheet['B3'].comment is None
+assert len(str(sheet['B3'].value))==6000
+book.close()
+`,await single.path()]);
+  console.log('ok - One checked collection omits template sheets and preserves saved fonts, blue text, left alignment and complete long cells');
   await html.getByLabel('Second collection',{exact:true}).check();
   const receiving=html.waitForEvent('download');
   await html.getByRole('button',{name:'Download Excel',exact:true}).click();

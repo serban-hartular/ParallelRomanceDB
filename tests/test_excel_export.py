@@ -54,8 +54,8 @@ class ExcelRunTests(unittest.TestCase):
         self.assertEqual(cell.value[0].font.color.rgb, 'FFFF0000')
         default = cell.value[1].font
         self.assertEqual(default.color.rgb, 'FFFF0000')
-        self.assertEqual(default.rFont, 'Segoe UI')
-        self.assertEqual(default.sz, 9)
+        self.assertEqual(default.rFont, 'Times New Roman')
+        self.assertEqual(default.sz, 12)
         self.assertFalse(default.b)
         self.assertFalse(default.i)
         self.assertFalse(default.strike)
@@ -75,7 +75,7 @@ class ExcelRunTests(unittest.TestCase):
         book = load_workbook(BytesIO(workbook_bytes(self.store)), rich_text=True)
         self.addCleanup(book.close)
         cell = next(cell for row in book.active for cell in row if str(cell.value) == 'ordinary sense')
-        self.assertEqual(cell.value[0].font.color.rgb, 'FF253B35')
+        self.assertEqual(cell.font.color.rgb, 'FF000000')
 
     def test_newline_and_space_only_runs_have_explicit_whitespace_preservation(self):
         text = ' red\n\n\t  blue  \n'

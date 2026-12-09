@@ -329,8 +329,9 @@ See [systemd's execution settings](https://www.freedesktop.org/software/systemd/
   public traffic.
 - Excel is imported only when initializing a database. Restarts reopen SQLite,
   preserving edits even if the original workbook is absent. Source changes
-  are not automatically reimported. Normal export uses the saved workbook
-  template and creates a new timestamped full workbook. Back up the catalog,
+  are not automatically reimported. Normal export creates a new timestamped
+  `.xlsx` from SQLite, with only the selected collection sheets and without
+  reading the saved workbook template. Back up the catalog,
   access database, and every collection database using SQLite backup tools,
   or stop the app before copying them. The catalog contains absolute collection
   paths; after restoring to a different directory, update these paths or register
@@ -415,3 +416,14 @@ databases as before. Password resets/sign-out revoke active ownership on the nex
 lock/history operation. Server restarts preserve records, while old signed editor
 tokens fail; users copy their draft and cancel/reload. Lost locks never overwrite
 another person's work, and the browser retains a selectable draft with Save disabled.
+
+## Clean Excel export (2026-12-09)
+
+The clean export update adds `excel_clean.py` and changes `excel_export.py`,
+export/import help text, and translations. It needs no dependency or schema
+change and does not normalize collection data. Deploy both Python files together,
+restart `parallel-words.service`, and reload browsers. Single and combined exports
+now use saved SQLite formatting for every cell and omit unselected template sheets.
+Font/default/alignment editor controls are separate future work. Verify long-cell
+readability and sizing in the actual Excel installation; the automated checks use
+only generated workbooks/databases. Read README's export section for limits.

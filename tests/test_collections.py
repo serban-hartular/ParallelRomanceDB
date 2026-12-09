@@ -153,7 +153,7 @@ class CollectionTests(unittest.TestCase):
         self.addCleanup(book.close)
         self.assertEqual(book['Terms']['B1'].value,' Headword ')
         self.assertEqual(book['Terms']['B2'].value,'headword')
-        self.assertEqual(book['Other']['A1'].value,'untouched')
+        self.assertEqual(book.sheetnames,['Terms'])
         self.assertEqual(self.source.read_bytes(),self.original)
 
     def test_row_definitions_drive_creation_colors_order_and_structural_roles(self):
@@ -181,7 +181,7 @@ class CollectionTests(unittest.TestCase):
 
     def test_definition_names_and_original_label_variants_survive_reopen(self):
         self.assertEqual(self.store_a.row_labels()[0],' SENSURI DE BAZA  ')
-        self.assertEqual(workbook_bytes(self.store_a),self.original)
+        self.assertEqual(self.store_a.export_snapshot()['dataset']['workbook'],self.original)
         c = self.store_a.connection
         c.execute("UPDATE row_types SET name='Basic sense' WHERE name=' SENSURI DE BAZA  '")
         new = self.store_a.add_row(1,'Basic sense','later')

@@ -92,7 +92,7 @@ class AdminCollectionTests(unittest.TestCase):
         store = self.catalog.store(entry['id'])
         self.assertEqual(store.metadata['source_name'],'original workbook.xlsx')
         self.assertEqual(store.metadata['sheet_name'],' Terms ')
-        self.assertEqual(workbook_bytes(store),original)
+        self.assertEqual(store.export_snapshot()['dataset']['workbook'],original)
         self.assertIn('  café  ',store.to_dataframe().iloc[0]['content'])
         self.assertEqual(list((self.root/'imports').iterdir()),[])
         self.assertEqual(self.post(review,{'name':'Replay','sheet':' Terms '}).status_code,409)

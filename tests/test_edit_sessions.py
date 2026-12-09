@@ -138,13 +138,13 @@ class CellLeaseTests(unittest.TestCase):
 
     def test_cancel_and_unchanged_close_preserve_content_formatting_and_revision(self):
         before = self.store.cell(self.key)
-        workbook = workbook_bytes(self.store)
+        workbook = self.store.export_snapshot()['dataset']['workbook']
         saved_count = len(self.store.edit_history())
         for outcome in ('cancelled','unchanged'):
             opened = self.start()
             self.assertEqual(self.store.finish_cell_edit(opened['lease'],ANA,outcome)['status'],outcome)
             self.assertEqual(self.store.cell(self.key),before)
-            self.assertEqual(workbook_bytes(self.store),workbook)
+            self.assertEqual(self.store.export_snapshot()['dataset']['workbook'],workbook)
             self.assertEqual(len(self.store.edit_history()),saved_count)
             self.assertEqual(self.events()[0]['status'],outcome)
             self.assertIsNotNone(self.events()[0]['finished_at'])

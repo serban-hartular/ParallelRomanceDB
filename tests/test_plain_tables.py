@@ -88,25 +88,26 @@ class PlainTableTests(unittest.TestCase):
                 with self.assertRaises(ValueError): LexiconDB(path,source,collection_type='plain')
                 self.assertFalse(path.exists())
 
-    def test_all_export_cells_are_text_and_unrelated_sheet_is_byte_preserved(self):
+    def test_all_export_cells_use_saved_text_and_only_selected_sheet(self):
         payload = workbook_bytes(self.store)
-        with ZipFile(BytesIO(self.original)) as original, ZipFile(BytesIO(payload)) as result:
-            part = _worksheet_part(original,'Unrelated')
-            self.assertEqual(original.read(part),result.read(part))
-            self.assertNotIn(b'ignored secret',b''.join(result.read(n) for n in result.namelist()))
-            self.assertNotIn(b'DELETED_COMMENT_SECRET',b''.join(result.read(n) for n in result.namelist()))
+        with ZipFile(BytesIO(payload)) as result:
+            package=b''.join(result.read(n) for n in result.namelist())
+            self.assertNotIn(b'ignored secret',package)
+            self.assertNotIn(b'DELETED_COMMENT_SECRET',package)
+            self.assertNotIn(b'Unrelated original',package)
         book = load_workbook(BytesIO(payload),rich_text=True,data_only=False)
         self.addCleanup(book.close)
         sheet = book['Notes']
-        self.assertEqual(book['Unrelated']['A1'].comment.text,'Retained other-sheet comment')
+        self.assertEqual(book.sheetnames,['Notes'])
         self.assertEqual(tuple(map(str,list(sheet.values)[0])),('Cuvânt','Observații','Reference'))
-        self.assertEqual(str(sheet['B3'].value),'=SUM(A1:A2)')
-        self.assertEqual(str(sheet['C3'].value),'0012')
-        self.assertEqual(str(sheet['C2'].value),'77G')
+        self.assertIsNone(sheet['B3'].value)
+        self.assertEqual(sheet['C3'].value,'0012')
+        self.assertEqual(sheet['C2'].value,'77G')
         for row in sheet:
             for cell in row:
-                self.assertEqual(cell.data_type,'s')
-                self.assertEqual(cell.fill.fill_type,None)
+                self.assertNotEqual(cell.data_type,'f')
+                self.assertEqual(cell.fill.fgColor.rgb,'FFFFFFFF')
+                self.assertEqual(cell.alignment.horizontal,'left')
         self.assertTrue(any(isinstance(v,TextBlock) and v.font.b for v in sheet['A2'].value))
 
     def test_search_normalization_regex_column_filters_and_row_order(self):
@@ -228,7 +229,13 @@ class PlainTableTests(unittest.TestCase):
         for data in (template,workbook_bytes(store)):
             with ZipFile(BytesIO(data)) as archive:
                 self.assertNotIn(b'SHARED_SECRET',b''.join(archive.read(n) for n in archive.namelist()))
-            book=load_workbook(BytesIO(data));self.assertEqual(book['Unrelated']['A1'].value,'Unrelated original');book.close()
+            book=load_workbook(BytesIO(data))
+            if data == template:
+                self.assertEqual(book['Unrelated']['A1'].value, 'Unrelated original')
+            else:
+                self.assertEqual(book.sheetnames, ['Notes'])
+                self.assertEqual(book['Notes']['A2'].value, 'café')
+            book.close()
 
     def test_active_edit_blocks_every_column_operation_across_connections(self):
         peer = LexiconDB(self.store.path);self.addCleanup(peer.close)
@@ -274,8 +281,8 @@ class PlainTableTests(unittest.TestCase):
         book = load_workbook(BytesIO(payload));self.addCleanup(book.close)
         self.assertEqual(book.sheetnames,['Plain','Etymon'])
         self.assertEqual(book['Plain']['A2'].value,'café')
-        self.assertEqual(book['Plain']['B3'].value,'=SUM(A1:A2)')
-        self.assertEqual(book['Plain']['B3'].data_type,'s')
+        self.assertIsNone(book['Plain']['B3'].value)
+        self.assertNotEqual(book['Plain']['B3'].data_type,'f')
         with self.assertRaisesRegex(ValueError,'not an etymon'): normalize_database(Path(self.store.path))
 
     def test_cli_plain_import_reports_formula_coordinates_and_can_reopen_without_source(self):
@@ -316,7 +323,8 @@ class PlainTableTests(unittest.TestCase):
         self.assertFalse(migrated.is_plain);self.assertEqual(migrated.metadata['schema_version'],8)
         self.assertEqual(migrated.metadata['id'],identity)
         self.assertEqual([tuple(r) for r in migrated.connection.execute('SELECT * FROM cells')],before)
-        self.assertEqual(workbook_bytes(migrated),buffer.getvalue())
+        book=load_workbook(BytesIO(workbook_bytes(migrated)));self.addCleanup(book.close)
+        self.assertEqual(book.active['B2'].value,'retained')
         self.assertEqual(migrated.connection.execute('PRAGMA foreign_key_check').fetchall(),[])
         migrated.save_cell((1,'ETIMON/ CORESPONDENTE ROMANICE',1,'LIMBA FRANCEZĂ'),0,[{'insert':'still editable\n'}])
 

@@ -102,7 +102,7 @@ class DatabaseTests(unittest.TestCase):
         # The saved workbook template makes export independent of the source.
         workbook = load_workbook(BytesIO(workbook_bytes(reopened)), rich_text=True)
         self.addCleanup(workbook.close)
-        self.assertEqual(str(workbook['Lexicon']['B4'].value), 'Prăjitură')
+        self.assertEqual(str(workbook['Lexicon']['B3'].value), 'Prăjitură')
 
     def test_separate_connections_share_updates_and_reject_stale_saves(self):
         second = self.open_store()
@@ -123,47 +123,45 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(self.store.matching_numbers('prajitura', columns=[' NOTES  ']), ())
 
     def test_unchanged_export_is_exact_original_and_timestamp_collisions_are_safe(self):
-        self.assertEqual(workbook_bytes(self.store), self.original)
+        payload=workbook_bytes(self.store)
+        book=load_workbook(BytesIO(payload));self.addCleanup(book.close)
+        self.assertEqual(book.sheetnames,['Lexicon'])
         now = datetime(2026, 11, 5, 15, 4, 3, tzinfo=ZoneInfo('Europe/Bucharest'))
         first = export_timestamped(self.store, self.root / 'exports', now=now)
         second = export_timestamped(self.store, self.root / 'exports', now=now)
         self.assertNotEqual(first, second)
         self.assertIn('2026-11-05_15-04-03', first.name)
-        self.assertEqual(first.read_bytes(), self.original)
-        self.assertEqual(second.read_bytes(), self.original)
+        for path in (first,second):
+            book=load_workbook(path);self.addCleanup(book.close)
+            self.assertEqual(book.sheetnames,['Lexicon'])
         self.assertEqual(self.source.read_bytes(), self.original)
 
-    def test_export_updates_rich_text_at_original_coordinates_and_preserves_archive(self):
+    def test_export_uses_saved_rich_text_and_rebuilds_compact_rows(self):
         key = self.key()
         self.store.save_cell(key, 0, [
             {'insert': '  edited\t', 'attributes': {'bold': True, 'size': '18pt', 'color': '#123456', 'font': 'Arial'}},
             {'insert': '2', 'attributes': {'script': 'super'}},
             {'insert': '\nsecond line  \n'},
         ], line_height_provided=True, line_height=2)
-        payload = workbook_bytes(self.store)
-        workbook = load_workbook(BytesIO(payload), rich_text=True)
-        self.addCleanup(workbook.close)
-        sheet = workbook['Lexicon']
-        self.assertEqual(workbook.sheetnames, ['Lexicon', 'Other sheet'])
-        self.assertEqual(str(sheet['B4'].value), '  edited\t2\nsecond line  ')
-        run = sheet['B4'].value[0]
-        self.assertEqual(run.font.rFont, 'Arial')
-        self.assertEqual(run.font.sz, 18)
+        payload=workbook_bytes(self.store)
+        workbook=load_workbook(BytesIO(payload),rich_text=True);self.addCleanup(workbook.close)
+        sheet=workbook['Lexicon']
+        self.assertEqual(workbook.sheetnames,['Lexicon'])
+        self.assertEqual(str(sheet['B3'].value),'  edited\t2\nsecond line  ')
+        run=sheet['B3'].value[0]
+        self.assertEqual(run.font.rFont,'Arial')
+        self.assertEqual(run.font.sz,18)
         self.assertTrue(run.font.b)
-        self.assertEqual(run.font.color.rgb, 'FF123456')
-        self.assertEqual(sheet['B4'].value[1].font.vertAlign, 'superscript')
-        self.assertEqual(sheet['A4'].value, 'SENSURI DE BAZĂ')
-        self.assertIsNone(sheet['A5'].value)
-        self.assertEqual(sheet['A4'].fill.fgColor.rgb, '00FFFFAA')
-        self.assertEqual(sheet['D2'].value, '=1+2')
-        self.assertEqual(sheet['D2'].data_type, 'f')
-        self.assertEqual(sheet.freeze_panes, 'B2')
-        self.assertGreater(sheet.row_dimensions[4].height, 25)
-        with ZipFile(BytesIO(self.original)) as before, ZipFile(BytesIO(payload)) as after:
-            self.assertEqual(before.namelist(), after.namelist())
-            for name in before.namelist():
-                if name != 'xl/worksheets/sheet1.xml':
-                    self.assertEqual(before.read(name), after.read(name), name)
+        self.assertEqual(run.font.color.rgb,'FF123456')
+        self.assertEqual(sheet['B3'].value[1].font.vertAlign,'superscript')
+        self.assertEqual(sheet['A3'].value,'SENSURI DE BAZĂ')
+        self.assertEqual(sheet['A4'].value,'SENSURI DE BAZĂ')
+        self.assertEqual(sheet['A3'].fill.fgColor.rgb,'FFFFFFAA')
+        self.assertIsNone(sheet['D2'].value)
+        self.assertEqual(sheet.freeze_panes,'A2')
+        self.assertGreater(sheet.row_dimensions[3].height,25)
+        with ZipFile(BytesIO(payload)) as archive:
+            self.assertNotIn('customXml/unchanged.xml',archive.namelist())
 
     def test_export_fills_and_clears_empty_cells_and_adds_a_missing_language(self):
         romanian = self.key(column='LIMBA ROMÂNĂ')
@@ -175,9 +173,9 @@ class DatabaseTests(unittest.TestCase):
         workbook = load_workbook(BytesIO(workbook_bytes(self.store)), rich_text=True)
         self.addCleanup(workbook.close)
         sheet = workbook['Lexicon']
-        self.assertFalse(sheet['C4'].value)
+        self.assertFalse(sheet['C3'].value)
         self.assertEqual(sheet['F1'].value, 'LIMBA ITALIANĂ')
-        self.assertEqual(str(sheet['F4'].value), 'italiano')
+        self.assertEqual(str(sheet['F3'].value), 'italiano')
         self.assertEqual(sheet['D1'].value, ' NOTES  ')
 
     def test_edited_formula_like_text_is_exported_as_text(self):
@@ -185,14 +183,13 @@ class DatabaseTests(unittest.TestCase):
         workbook = load_workbook(BytesIO(workbook_bytes(self.store)), rich_text=True)
         self.addCleanup(workbook.close)
         cell = workbook['Lexicon']['D2']
-        self.assertEqual(str(cell.value), '=SUM(1,2)')
-        self.assertEqual(cell.data_type, 's')
+        self.assertIsNone(cell.value)
         target = self.root / 'formula-target.xlsx'
         target.write_bytes(self.original)
         overwrite_sheet(self.store, target)
         overwritten = load_workbook(target, rich_text=True)
         self.addCleanup(overwritten.close)
-        self.assertEqual(overwritten['Lexicon']['D2'].data_type, 's')
+        self.assertIsNone(overwritten['Lexicon']['D2'].value)
 
     def test_explicit_sheet_overwrite_preserves_other_sheet_data(self):
         self.save(self.key(), 'replacement')
@@ -204,10 +201,9 @@ class DatabaseTests(unittest.TestCase):
         overwrite_sheet(self.store, target)
         result = load_workbook(target, rich_text=True)
         self.addCleanup(result.close)
-        self.assertEqual(str(result['Lexicon']['B4'].value), 'replacement')
-        self.assertEqual(result['Lexicon']['A4'].fill.fgColor.rgb, '00FFFFAA')
-        self.assertEqual(result['Lexicon'].row_dimensions[4].font.name, 'Arial')
-        self.assertEqual(result['Lexicon'].row_dimensions[4].font.color.rgb, 'FF778899')
+        self.assertEqual(str(result['Lexicon']['B3'].value), 'replacement')
+        self.assertEqual(result['Lexicon']['A3'].fill.fgColor.rgb, 'FFFFFFAA')
+        self.assertEqual(result['Lexicon']['A3'].font.name, 'Times New Roman')
         self.assertEqual(result['Other sheet']['A1'].value, 'local change in target')
         self.assertEqual(result['Other sheet']['B2'].value, '=Lexicon!B2')
         self.assertEqual(self.source.read_bytes(), self.original)
@@ -238,7 +234,7 @@ class DatabaseTests(unittest.TestCase):
         workbook = load_workbook(BytesIO(download.data), rich_text=True)
         self.addCleanup(workbook.close)
         self.assertEqual(str(workbook['Lexicon']['B2'].value), 'Saved headword')
-        self.assertEqual(workbook['Other sheet']['A1'].value, 'untouched')
+        self.assertEqual(workbook.sheetnames,['Lexicon'])
         self.assertEqual(len(list((self.root / 'downloads').glob('*.xlsx'))), 1)
 
 

@@ -2646,5 +2646,33 @@
   "Original snapshot (JSON)": {
     "en": "Original snapshot (JSON)",
     "ro": "Instantaneul original (JSON)"
+  },
+  "Download a clean .xlsx workbook with one worksheet for each selected collection, using its saved text and formatting.": {
+    "en": "Download a clean .xlsx workbook with one worksheet for each selected collection, using its saved text and formatting.",
+    "ro": "Descărcați un fișier .xlsx curat, cu câte o foaie pentru fiecare colecție selectată, folosind textul și formatarea salvate."
+  },
+  "markers for etymons. Imports create new collections; exports use the saved collection data and formatting.": {
+    "en": "markers for etymons. Imports create new collections; exports use the saved collection data and formatting.",
+    "ro": "pentru a marca etimoanele. Importurile creează colecții noi; exporturile folosesc datele și formatarea salvate în colecție."
+  },
+  ". Import one worksheet into a new collection. Only selected collections are included in exports.": {
+    "en": ". Import one worksheet into a new collection. Only selected collections are included in exports.",
+    "ro": ". Importați o foaie de calcul într-o colecție nouă. Exporturile includ numai colecțiile selectate."
+  },
+  "The selected collection exceeds Excel worksheet row or column limits.": {
+    "en": "The selected collection exceeds Excel worksheet row or column limits.",
+    "ro": "Colecția selectată depășește limita de rânduri sau coloane pentru o foaie Excel."
+  },
+  "Cell {cell} in worksheet {sheet} exceeds Excel text or line-break limits; no text was truncated.": {
+    "en": "Cell {cell} in worksheet {sheet} exceeds Excel text or line-break limits; no text was truncated.",
+    "ro": "Celula {cell} din foaia {sheet} depășește limita Excel de text sau de întreruperi de rând; textul nu a fost trunchiat."
+  },
+  "Excel cannot reproduce background highlights within a cell; the saved highlights remain in Parallel Words.": {
+    "en": "Excel cannot reproduce background highlights within a cell; the saved highlights remain in Parallel Words.",
+    "ro": "Excel nu poate reproduce culori de fundal diferite pentru fragmente de text din aceeași celulă; evidențierile salvate rămân în Parallel Words."
+  },
+  "Exports include all saved entries, regardless of your search. Text wraps and aligns left; cells beginning with = are exported empty.": {
+    "en": "Exports include all saved entries, regardless of your search. Text wraps and aligns left; cells beginning with = are exported empty.",
+    "ro": "Exporturile includ toate intrările salvate, indiferent de căutare. Textul se încadrează în celule și se aliniază la stânga; celulele care încep cu = sunt exportate goale."
   }
 }

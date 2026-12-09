@@ -65,10 +65,9 @@ class MultiExportTests(unittest.TestCase):
         book = load_workbook(BytesIO(payload),rich_text=True); self.addCleanup(book.close)
         return payload,book
 
-    def test_combines_only_selected_sheets_preserving_formats_and_related_parts(self):
+    def test_combines_only_selected_sheets_using_saved_formats_without_template_parts(self):
         payload, book = self.combined()
         self.assertEqual(book.sheetnames,['Collection 0','Collection 1'])
-        self.assertLessEqual(len(book._fonts),4)
         for number, (name,color) in enumerate(zip(book.sheetnames,('AA1122','1177CC'))):
             sheet = book[name]
             self.assertEqual(sheet['A2'].value,' ETIMON/ CORESPONDENTE ROMANICE ')
@@ -77,22 +76,19 @@ class MultiExportTests(unittest.TestCase):
             self.assertEqual(sheet['B2'].font.color.rgb[-6:],color)
             self.assertEqual(sheet['B2'].font.name,'Times New Roman')
             self.assertTrue(sheet['B2'].font.bold)
-            self.assertEqual(sheet['B2'].number_format,'"custom '+str(number)+'" 0.00')
+            self.assertEqual(sheet['B2'].number_format,'@')
             self.assertEqual(str(sheet['B3'].value),'  rich\n\n\t  ')
-            self.assertEqual(sheet['B2'].comment.text,'comment '+str(number))
-            self.assertEqual(sheet.row_dimensions[2].height,47)
-            self.assertEqual(sheet.column_dimensions['B'].width,38)
-            self.assertEqual(sheet.freeze_panes,'B2')
-            self.assertIn('D4:E4',sheet.merged_cells)
-            self.assertEqual(sheet.print_title_rows,'$1:$1')
-            self.assertEqual(sheet['C2'].value,f"='{name}'!B2")
-            rule = next(iter(sheet.conditional_formatting._cf_rules.values()))[0]
-            self.assertEqual(rule.dxf.fill.fgColor.rgb[-6:],color)
+            self.assertIsNone(sheet['B2'].comment)
+            self.assertEqual(sheet.freeze_panes,'A2')
+            self.assertFalse(sheet.merged_cells)
+            self.assertIsNone(sheet['C2'].value)
+            self.assertFalse(sheet.conditional_formatting)
+            self.assertEqual(sheet['B2'].alignment.horizontal,'left')
         with ZipFile(BytesIO(payload)) as archive:
             self.assertEqual(len(archive.namelist()),len(set(archive.namelist())))
-            self.assertTrue(any('comments' in name for name in archive.namelist()))
-        for number, store in enumerate(self.stores):
-            self.assertEqual(workbook_bytes(store),self.originals[number])
+            self.assertFalse(any('comments' in name for name in archive.namelist()))
+        for number, source in enumerate(self.root.glob('original*.xlsx')):
+            self.assertEqual(source.read_bytes(),self.originals[int(source.stem[-1])])
 
     def test_saved_edits_new_rows_and_trash_are_reflected_in_all_selected_sheets(self):
         for number,store in enumerate(self.stores):
@@ -133,10 +129,14 @@ class MultiExportTests(unittest.TestCase):
         self.assertEqual(Checkboxes(response.text).selected,[self.entries[0]['id']])
         response = self.client.get(self.url)
         self.addCleanup(response.close)
-        self.assertEqual(response.data,self.originals[0])
+        book=load_workbook(BytesIO(response.data));self.addCleanup(book.close)
+        self.assertEqual(book.sheetnames,['Terms'])
+        self.assertEqual(book.active['B2'].value,'  café  ')
         other = self.client.get(self.url,query_string={'selection':'1','collection':self.entries[1]['id']})
         self.addCleanup(other.close)
-        self.assertEqual(other.data,self.originals[1])
+        book=load_workbook(BytesIO(other.data));self.addCleanup(book.close)
+        self.assertEqual(book.sheetnames,['Terms'])
+        self.assertEqual(book.active['B2'].font.color.rgb[-6:],'1177CC')
 
     def test_public_multi_download_validation_and_archived_collections(self):
         query = {'selection':'1','collection':[entry['id'] for entry in reversed(self.entries)]}
@@ -186,11 +186,10 @@ class MultiExportTests(unittest.TestCase):
         for sheet, color, number in zip(book,('19AB45','CA8732'),(1,2)):
             self.assertEqual(sheet['B2'].fill.fgColor.rgb,'FF'+color)
             self.assertEqual(sheet['B2'].font.color.rgb,'FF'+color)
-            self.assertEqual(list(sheet.tables),[f'Collection{number}_Words'])
-            self.assertEqual(sheet['C3'].value,f'=SUM(Collection{number}_Words[Label])')
-            self.assertEqual(len(sheet._charts),1)
-            self.assertIn(sheet.title,sheet._charts[0].series[0].val.numRef.f)
-            self.assertEqual(sheet['C2'].value,datetime(2025,1,2,12,30))
+            self.assertEqual(list(sheet.tables),[])
+            self.assertIsNone(sheet['C3'].value)
+            self.assertEqual(len(sheet._charts),0)
+            self.assertEqual(sheet['C2'].value,'2025-01-02 12:30:00')
 
     def test_cross_collection_formulas_use_selected_sheets_from_the_same_template(self):
         path = self.root/'related.xlsx'
@@ -204,7 +203,7 @@ class MultiExportTests(unittest.TestCase):
         payload = combined_workbook_bytes(zip(["Name's first",'Other collection'],stores))
         book = load_workbook(BytesIO(payload)); self.addCleanup(book.close)
         for sheet in book:
-            self.assertEqual(sheet['C2'].value,"='Name''s first'!B2&'Other collection'!B2&#REF!")
+            self.assertIsNone(sheet['C2'].value)
 
     def test_shared_strings_and_prefixed_worksheet_xml_are_inlined_without_losing_text(self):
         content = BytesIO()
@@ -235,7 +234,7 @@ class MultiExportTests(unittest.TestCase):
         payload = combined_workbook_bytes([('Shared',self.catalog.store(entry['id'])),('Other',self.stores[1])])
         book = load_workbook(BytesIO(payload),rich_text=True); self.addCleanup(book.close)
         self.assertEqual(str(book['Shared']['B2'].value),'  shared\n\n  ')
-        self.assertTrue(book['Shared']['B2'].value[0].font.b)
+        self.assertTrue(book['Shared']['B2'].font.b)
 
 
 if __name__=='__main__':

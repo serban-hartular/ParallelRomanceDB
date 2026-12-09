@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from jinja2 import Environment, nodes
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 from admin import local_time
 from cell_editing import validate_line_height
@@ -77,7 +77,9 @@ class LocalizationTests(unittest.TestCase):
         self.assertIn('Search',payload['filters']['column'])
         self.assertIn('Save',payload['filters']['label'])
         self.assertEqual(before,self.store.to_dataframe().to_dict('records'))
-        self.assertEqual(workbook_bytes(self.store),self.original)
+        book=load_workbook(BytesIO(workbook_bytes(self.store)));self.addCleanup(book.close)
+        self.assertEqual(book.sheetnames,['Overview'])
+        self.assertEqual(book.active['B2'].value,'Cancel')
 
     def test_switch_persists_across_public_and_admin_pages(self):
         target = self.url+'?search=1&q=Cancel&etimon=1'

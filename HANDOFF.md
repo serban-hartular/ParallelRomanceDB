@@ -1,6 +1,8 @@
 # XLDB development handoff
 
-Updated 2026-12-07: read-only history diffs added for cleanup review;
+Updated 2026-12-09: read-only etymon-row audit CLI added;
+clean SQLite-only Excel exports implemented (milestones below);
+read-only history diffs added for cleanup review;
 color-preserving formatting-cleanup CLI built (milestones below);
 case-insensitive alphabetical etymon browsing/export implemented.
 Etymon list scroll/selection persistence remains fixed. Column-width
@@ -19,8 +21,10 @@ pending**, including all administrator tasks T60–T80, language tasks T85–T90
 collection-name tasks T91–T93, search-mode tasks T94–T98, plain-table tasks T99–T106, and import-correction tasks T107–T108. Agent-run automated tests and screenshot reviews do not
 complete user acceptance tasks.
 
-The latest history-diff disposable full Python verification passed 352 tests;
-its focused admin/localization/cleanup/diff suite passed 67 tests. Alphabetical
+The latest clean-export disposable full Python verification passed 364 tests;
+14 final focused checks passed, including the additional sanitized-title overwrite
+case. Three export browser download groups and a generated LibreOffice round trip
+passed. Earlier history-diff verification passed 352 tests and 67 focused checks. Alphabetical
 ordering previously passed six Chromium browser groups (details below). Earlier focused
 checks and browser groups are recorded in the plain-table milestone below.
 The earlier scrolling feature passed 44 focused tests and 16 browser groups.
@@ -41,6 +45,137 @@ user's translations, `paste_this.txt`, and all existing manual acceptance marks.
 Only `paste_this.txt` was untracked at the start of this implementation. No real
 collections, source workbooks, credentials, remote deployment, commit, or push
 were changed by this work.
+
+**Read-only etymon-row audit CLI (2026-12-09)**
+
+- User found BLOUSE in MODA_test classified as multiple etymon rows, probably
+  from missing category labels in the original Excel. They requested a script
+  to run remotely because local and remote databases have diverged. No repair
+  or import-rule change was authorized/requested.
+- New standalone, Python-standard-library-only `check_etymon_rows.py` accepts
+  explicit collection DB paths or `--catalog PATH --all` / repeatable
+  `--collection NAME_OR_UUID`; optional `--base-url` prints browser links, and
+  `--json` emits structured output. Exit 0 means completed (findings may exist),
+  2 means invalid scope/database or partial failure; errors do not hide results
+  from other selected collections. Empty active catalogs are accepted.
+- Opens existing files via SQLite URI `mode=ro`, enables query_only, and uses
+  read transactions, including committed WAL data. No app startup, credentials,
+  migrations, workbook-blob reads/imports, writes, backups, repairs, or deployment.
+  The server can remain running. Schemas 7/8 are supported. Plain tables and
+  Collections Trash are skipped; trashed rows/etymons are excluded.
+- Counts row_metadata rows by row_types.is_etymon, rather than counting language
+  cells or assuming the literal label spelling. Reports counts >1; also reports
+  missing markers without an imported source heading. Empty imported marker-only
+  headings legitimately have zero saved data rows and are counted separately.
+  Titles follow the browser's title-priority/first-line rules. Findings identify
+  collection, etymon ID/title, stable row/cell IDs, category number, stored sheet
+  position, original worksheet row and short cell previews. Browser links open
+  the actual etymon; no exact-cell locator or HTML report is added.
+- Read-only local audit: 72 etymons across four active etymon collections, four
+  plain collections skipped. Only finding: MODA_test, etymon 3 BLOUSE, seven
+  marker rows, original worksheet rows 28–34. No other local duplicates. Remote
+  results may differ and must be obtained by running the script there. Catalog
+  plus all eight active collection database hashes stayed unchanged. Private
+  local diagnostic JSON: `/tmp/xldb-etymon-row-local-audit.json`.
+- All ten new tests passed using generated temporary databases/workbooks:
+  inherited-label reproduction, row-vs-cell counting, valid empty markers, missing
+  markers, row/whole-etymon Trash, schema 7 without migration/renamed marker role,
+  read-only enforcement and byte/history/schema preservation, live WAL visibility,
+  catalog scope/plain skip/partial errors, working browser HTTP links, standalone
+  isolated CLI execution, and rejected unsupported schemas/URLs. `git diff --check`
+  passed. README contains remote commands and output/exit-code contracts.
+- Prior uncommitted export work and all user changes are preserved. No commit,
+  push, remote execution, real-data repair, or normalization by the agent.
+
+**Clean SQLite-only XLSX export (2026-12-09)**
+
+- The user reported the remote server/review looks good and authorized replacing
+  template-based exports. For cells exceeding practical display height, they
+  chose to keep full content in one cell rather than split it across continuation
+  rows. They subsequently asked to remove distracting long-cell warning flags;
+  exports now silently cap row heights without clipping-warning comments.
+- `excel_clean.py` builds fresh worksheets exclusively from SQLite snapshots;
+  `excel_export.py` routes both single and combined exports through it. Exactly
+  one sheet per checked collection; single exports no longer contain unrelated
+  original sheets. Output is always `.xlsx`, including `.xlsm` imports. Source
+  workbooks and saved template blobs are retained but never read by the export
+  builder. No template formulas/references/conditional styles/merges/drawings/
+  charts/comments/macros/external links are copied. The explicit `overwrite_sheet`
+  helper remains opt-in and preserves other sheets in its caller-supplied target.
+- All active saved cells export, regardless of revision. Saved HTML determines
+  font/size/color/emphasis/scripts; SQL cell/row fills supply whole-cell colors.
+  Bare text falls back to TNR12, red in etymon data, black otherwise; generated
+  labels use TNR12 with red marker labels. Blue NEPRELUAT notices remain blue
+  when saved blue; no independent recoloring rule. Uniform font runs use a normal
+  string/cell font; mixed runs use rich text with explicit reset and whitespace
+  serialization. Paragraphs/blank lines/tabs/NBSP/CR/diacritics are preserved.
+- User-requested standard thin black borders surround every table cell, including
+  headers, empty cells and labels, in both single and combined exports. Borders
+  are generated uniformly rather than inherited from the source template.
+- Left/top alignment, wrapping, no shrinking. Etymon column widths use half the
+  original estimates, bounded to 9–35 normal-font characters. Plain tables use
+  full estimates, bounded to 18–70, per the user's follow-up requesting more
+  generous widths for their usual 2–3 columns. Both single and combined exports
+  choose widths by collection type; heights account for those widths, font sizes/newlines and saved
+  line spacing (default 1.6), capped at **120 points** after the user's follow-up
+  that very tall rows make tables unreadable. The 120-point default was selected
+  by the agent (roughly six default-spaced lines); Excel still permits manual
+  enlargement up to 409 points. Oversized cells keep full content without length-
+  warning comments; users can resize rows or read the formula bar. Inline text highlights cannot be represented in XLSX rich text; an
+  explanatory comment is added and the saved highlights stay in SQLite.
+- Leading-whitespace-trimmed text beginning `=` exports empty; SQLite/history are
+  untouched. Hard limits (>32,767 UTF-16 code units conservatively, >253 newlines,
+  or worksheet row/column limits) raise a translated error before creating a
+  partial export. Every other value exports as text, including dates/numeric-
+  looking strings. Files retain atomic creation/non-overwrite timestamp naming.
+- Existing alphabetical etymon order is consumed from `etymon_order`; browsing,
+  filtering/navigation and identity/history/Trash behavior are unchanged. Plain
+  rows/columns retain database order. Template-only blank/label-only worksheet
+  rows absent from SQLite are omitted; empty active etymons get a marker row.
+  Category labels are explicit on each saved row. Etymon header `Label` is
+  generated; saved plain header HTML is preserved. Only the header row is frozen
+  (`A2`) in both collection types; the first column scrolls normally.
+- Export/import help text and README/DEPLOYMENT updated; seven new English/
+  Romanian message pairs appended without changing existing translations.
+  Earlier export tests now assert this contract. Unrelated migration/history/
+  rename tests directly verify the original stored template remains unchanged,
+  rather than equating a fresh export with that original archive.
+- Verification: full 364-test Python regression suite passed in disposable
+  snapshot `/tmp/xldb-clean-export-full-gvjcbcsi` (historical fixture restored
+  only there). Final 14 focused checks passed after adding the optional overwrite
+  sanitized-title regression, including all 13 new clean-export tests. Three browser download
+  groups passed (single sheet selection, plain HTML combined, JS/mobile picker)
+  on generated data. LibreOffice opened/resaved the generated sample; full text,
+  TNR12, blue notice, left alignment and clipping comment survived. Sample at
+  `/tmp/parallel-words-clean-export-example.xlsx`, round-trip under
+  `/tmp/xldb-clean-export-lo/`. `git diff --check`, browser syntax and preservation
+  of every pre-existing translation value also passed.
+  Follow-up 120-point cap: 27 focused clean-export/rich-text/combined/translation
+  tests passed; the sample was regenerated with the lower cap and revised comments.
+  Subsequent requested layout changes: freeze only the top row (`A2`) and halve
+  every calculated column width (9–35); heights/comments use the narrower widths.
+  All 56 focused export/ordering/cleanup checks passed. The regenerated sample
+  was verified to have exactly half each prior width and no frozen first column.
+  Next follow-up restores full-width estimates (18–70) for plain tables only;
+  etymon widths stay 9–35. All 42 focused clean/mixed/plain export checks passed.
+  Generated single/combined verification covered the plain 70-width cap, header-
+  only freezing and 120-point row cap. Mixed sample:
+  `/tmp/parallel-words-export-widths-example.xlsx`.
+  Latest follow-up removes all long-cell/clipping warning comments from exports
+  and the associated picker wording; full text, width policies, wrapping and
+  the 120-point row cap remain. Inline-highlight compatibility comments remain
+  a separate feature. All 27 focused export/translation checks and three browser
+  download groups passed; both generated sample workbooks were regenerated
+  without length-warning comments. Existing translation values are preserved.
+  Thin black border follow-up: all 55 clean/creation/combined/plain export checks
+  passed; borders were verified on all cells (including blanks/headers) of the
+  regenerated mixed sample. Both sample workbooks now include the borders.
+- No real database normalization, credentials, deployment, commit or push by the
+  agent. `paste_this.txt`, manual acceptance marks, editor/scroll/selection/width
+  behavior and pre-existing translations retained. Editor/import defaults and
+  paragraph-alignment controls are still separate future work. Deploy both Python
+  files together, restart the service and reload browsers; no schema/dependency
+  change is needed. Actual Microsoft Excel readability remains a user check.
 
 **History differences for cleanup review (2026-12-07)**
 

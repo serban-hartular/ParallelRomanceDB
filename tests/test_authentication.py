@@ -325,7 +325,7 @@ class AuthenticationTests(unittest.TestCase):
         old.save_cell(key,0,[{'insert':'saved edit\n'}])
         trash = old.delete_row(1,LABEL_ORDER[1],1)
         before = old.cell(key)
-        workbook = workbook_bytes(old)
+        workbook = old.export_snapshot()['dataset']['workbook']
         identity = old.metadata['id']
         old.connection.execute('DROP TABLE edit_history')
         old.connection.execute('UPDATE dataset SET schema_version=4')
@@ -338,7 +338,7 @@ class AuthenticationTests(unittest.TestCase):
         self.assertEqual(new.cell(key),before)
         self.assertEqual(new.list_trash()[0]['id'],trash)
         self.assertEqual(new.edit_history(),[])
-        self.assertEqual(workbook_bytes(new),workbook)
+        self.assertEqual(new.export_snapshot()['dataset']['workbook'],workbook)
 
 
 if __name__ == '__main__':

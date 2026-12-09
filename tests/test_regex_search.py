@@ -297,7 +297,7 @@ class RegexRequestTests(unittest.TestCase):
                 self.search("café", regex=int(regex), diacritics=int(diacritics))
         pd.testing.assert_frame_equal(store.to_dataframe(), original)
         self.assertEqual(source.read_bytes(), workbook)
-        self.assertEqual(workbook_bytes(store), workbook)
+        self.assertEqual(store.export_snapshot()['dataset']['workbook'], workbook)
         store.delete_etymon(1)
         self.assertEqual(store.matching_numbers("cœur", regex=True), ())
         self.assertEqual(store.matching_numbers("café", regex=True, diacritics=True), (2,))

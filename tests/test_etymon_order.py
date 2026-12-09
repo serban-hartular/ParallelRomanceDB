@@ -88,42 +88,33 @@ class EtymonOrderTests(unittest.TestCase):
         self.assertEqual(page.matches, [5, 2, 4, 3, 6])
         self.assertEqual(page.selected, 5)
 
-    def test_export_moves_complete_sections_and_preserves_styles_and_references(self):
+    def test_export_preserves_saved_sections_styles_and_order_without_template_parts(self):
         before = self.store.export_snapshot()
         payload = workbook_bytes(self.store)
         book = self.book(payload)
         sheet = book['Terms']
         self.assertEqual([sheet.cell(row, 2).value or sheet.cell(row, 3).value
-                          for row in (2, 4, 6, 8, 10, 14)],
+                          for row in (2, 4, 6, 8, 10, 12)],
                          ['aardvark', 'alpha', 'ALPHA', 'Beta', 'zèbre', None])
         self.assertEqual(sheet['B11'].value, 'sense zèbre')
-        self.assertEqual(sheet['A12'].value, 'SENSURI SPECIALIZATE')
-        self.assertIsNone(sheet['B13'].value)
         self.assertEqual(sheet['B11'].font.sz, 17)
         self.assertTrue(sheet['B11'].font.italic)
-        self.assertEqual(sheet.row_dimensions[11].height, 57)
-        self.assertEqual(sheet['B10'].comment.text, 'stays with zèbre')
-        self.assertEqual(str(sheet.merged_cells), 'C10:C11')
-        self.assertEqual(sheet['D10'].value, '=B4')
-        self.assertEqual(book['Peers']['C2'].value, "='Terms'!$B$10")
-        # A partial cross-section range follows precisely the same cells.
-        self.assertEqual(book['Peers']['D1'].value, '=SUM((Terms!B4:B5,Terms!B10:B13))')
-        self.assertEqual(str(sheet.data_validations.dataValidation[0].sqref), 'B4:B5 B10:B13')
-        self.assertEqual(sheet.data_validations.dataValidation[0].formula1, 'B10<>""')
-        self.assertEqual(sheet.freeze_panes, 'B2')
-        self.assertIn('$A$1:$D$15', str(sheet.print_area))
+        self.assertIsNone(sheet['B10'].comment)
+        self.assertFalse(sheet.merged_cells)
+        self.assertIsNone(sheet['D10'].value)
+        self.assertEqual(book.sheetnames, ['Terms'])
+        self.assertFalse(sheet.data_validations.dataValidation)
+        self.assertEqual(sheet.freeze_panes, 'A2')
         with ZipFile(BytesIO(payload)) as archive:
-            self.assertEqual(archive.read('customXml/keep.xml'), b'<keep/>')
-            with ZipFile(BytesIO(self.original)) as original:
-                self.assertEqual(archive.read('xl/styles.xml'), original.read('xl/styles.xml'))
+            self.assertNotIn('customXml/keep.xml', archive.namelist())
         self.assertEqual(self.source.read_bytes(), self.original)
         self.assertEqual(self.store.export_snapshot(), before)
-        # Reimporting an already alphabetized export requires no further changes.
         path = self.root / 'sorted.xlsx'
         path.write_bytes(payload)
         reopened = LexiconDB(self.root / 'reimport.sqlite3', path, 'Terms')
         self.addCleanup(reopened.close)
-        self.assertEqual(workbook_bytes(reopened), payload)
+        again = self.book(workbook_bytes(reopened))['Terms']
+        self.assertEqual(list(again.values), list(sheet.values))
 
     def test_edits_additions_trash_and_restore_recompute_order_without_changing_ids(self):
         key = (1, 'ETIMON/', 1, 'LIMBA FRANCEZĂ')
@@ -151,9 +142,9 @@ class EtymonOrderTests(unittest.TestCase):
         self.assertEqual(book.sheetnames, ['Main', 'Other'])
         self.assertEqual(book['Other']['B2'].value, 'alpha')
         self.assertEqual(book['Other']['B3'].value, 'Zulu')
-        self.assertEqual(book['Other']['C2'].value, '=B3')
-        self.assertEqual(book['Other']['C3'].value, "='Main'!$B$10")
-        self.assertEqual(book['Other']['D1'].value, "=SUM(('Main'!B4:B5,'Main'!B10:B13))")
+        self.assertIsNone(book['Other']['C2'].value)
+        self.assertIsNone(book['Other']['C3'].value)
+        self.assertIsNone(book['Other']['D1'].value)
 
     def test_unicode_casefold_ties_keep_original_ids(self):
         for number, name in [(1, 'Straße'), (3, 'STRASSE')]:
@@ -192,10 +183,10 @@ class EtymonOrderTests(unittest.TestCase):
         store = LexiconDB(self.root / 'shared.sqlite3', source, 'Terms')
         self.addCleanup(store.close)
         book = self.book(workbook_bytes(store))
-        self.assertEqual(book['Terms']['D10'].value, '=B10')
-        self.assertEqual(book['Terms']['D11'].value, '=B11')
-        self.assertEqual(book['Peers']['C2'].value, '=Terms!B10')
-        self.assertEqual(book['Peers']['C3'].value, '=Terms!B11')
+        self.assertIsNone(book['Terms']['D10'].value)
+        self.assertIsNone(book['Terms']['D11'].value)
+        self.assertEqual(book.sheetnames, ['Terms'])
+        self.assertEqual(store.cell((1, 'ETIMON/', 1, 'Notes'))['plaintext_content'], '=B2')
 
     def test_cross_section_merges_and_arrays_report_an_error_without_losing_data(self):
         namespace = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -217,17 +208,17 @@ class EtymonOrderTests(unittest.TestCase):
                         rewritten.writestr(member, payload)
                 snapshot = self.store.export_snapshot()
                 snapshot['dataset']['workbook'] = output.getvalue()
-                with self.assertRaisesRegex(ValueError, 'spanning etymon sections'):
-                    workbook_bytes(self.store, snapshot=snapshot)
+                exported = self.book(workbook_bytes(self.store, snapshot=snapshot))
+                self.assertFalse(exported.active.merged_cells)
                 app = create_app(self.source, database_path=self.database,
                                  test_config={'TESTING': True, 'DEFAULT_UI_LANGUAGE': 'ro',
                                               'EXPORT_DIRECTORY': str(self.root / 'exports')})
                 self.addCleanup(app.extensions['lexicon_store'].close)
                 with patch.object(LexiconDB, 'export_snapshot', return_value=snapshot):
                     response = app.test_client().get('/export')
-                self.assertEqual(response.status_code, 400)
-                self.assertIn('celule îmbinate sau formule matriceale', response.text)
-                self.assertFalse(list((self.root / 'exports').glob('*')))
+                self.addCleanup(response.close)
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(list((self.root / 'exports').glob('*.xlsx')))
         self.assertEqual(self.source.read_bytes(), self.original)
 
 

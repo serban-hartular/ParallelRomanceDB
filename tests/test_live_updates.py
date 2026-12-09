@@ -112,7 +112,7 @@ class ContentVersionTests(unittest.TestCase):
 
     def test_schema_six_upgrade_retains_content_identity_history_trash_and_export(self):
         trash = self.store.delete_row(1,LABEL_ORDER[1],1)
-        before, history = workbook_bytes(self.store), self.store.edit_history()
+        before, history = self.store.export_snapshot()['dataset']['workbook'], self.store.edit_history()
         identity, cell = self.store.metadata['id'], self.store.cell(self.key)
         triggers = [row[0] for row in self.store.connection.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'content_%'")]
         for name in triggers:
@@ -126,7 +126,7 @@ class ContentVersionTests(unittest.TestCase):
         self.assertEqual(reopened.cell(self.key),cell)
         self.assertEqual(reopened.list_trash()[0]['id'],trash)
         self.assertEqual(reopened.edit_history(),history)
-        self.assertEqual(workbook_bytes(reopened),before)
+        self.assertEqual(reopened.export_snapshot()['dataset']['workbook'],before)
         marker = reopened.content_version()
         reopened.restore_trash(trash)
         self.assertNotEqual(reopened.content_version(),marker)

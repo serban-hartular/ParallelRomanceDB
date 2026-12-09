@@ -71,7 +71,7 @@ class CollectionNameTests(unittest.TestCase):
         imported = self.post(path,{'sheet':' Terms ','name':'Gastronomy (2)','default_name':'Gastronomy (2)','action':'import'})
         self.assertEqual(imported.status_code,303)
         entry = next(entry for entry in self.catalog.collections() if entry['name']=='Terms')
-        self.assertEqual(workbook_bytes(self.catalog.store(entry['id'])),original)
+        self.assertEqual(self.catalog.store(entry['id']).export_snapshot()['dataset']['workbook'],original)
         self.assertEqual(self.catalog.store(entry['id']).metadata['sheet_name'],' Terms ')
 
     def test_import_custom_name_survives_errors_and_suggestions_handle_collisions(self):
@@ -87,7 +87,7 @@ class CollectionNameTests(unittest.TestCase):
         self.assertTrue(self.catalog.suggested_name('  ').strip())
 
     def test_rename_preserves_identity_contents_template_preferences_and_history(self):
-        original=workbook_bytes(self.store); rows=self.store.to_dataframe().to_dict('records')
+        original=self.store.export_snapshot()['dataset']['workbook']; rows=self.store.to_dataframe().to_dict('records')
         history=self.store.edit_history();meta=dict(self.store.metadata)
         self.catalog.save_preferences('test-browser',self.a['id'],{'search':{'query':'café'}})
         result=self.rename('New name')
@@ -95,7 +95,7 @@ class CollectionNameTests(unittest.TestCase):
         entry=self.catalog.get(self.a['id'])
         self.assertEqual(entry['name'],'New name');self.assertEqual(entry['database_path'],self.a['database_path'])
         self.assertEqual(entry['lifecycle_revision'],1)
-        self.assertEqual(workbook_bytes(self.store),original)
+        self.assertEqual(self.store.export_snapshot()['dataset']['workbook'],original)
         self.assertEqual(rows,self.store.to_dataframe().to_dict('records'))
         self.assertEqual(self.store.edit_history(),history);self.assertEqual(dict(self.store.metadata),meta)
         self.assertEqual(self.catalog.preferences('test-browser',self.a['id']),{'search':{'query':'café'}})
@@ -128,7 +128,7 @@ class CollectionNameTests(unittest.TestCase):
     def test_rename_in_trash_frees_name_preserves_data_and_restores_under_new_name(self):
         self.catalog.save_preferences('browser',self.b['id'],{'plaintext':True})
         store=self.catalog.store(self.b['id'])
-        history=store.edit_history();workbook=workbook_bytes(store)
+        history=store.edit_history();workbook=store.export_snapshot()['dataset']['workbook']
         self.catalog.move_to_trash(self.b['id'],0,actor={'name':'Remover'})
         before=self.catalog.get(self.b['id'],include_deleted=True)
         database=self.root/'collections'/f"{self.b['id']}.sqlite3"
@@ -151,7 +151,7 @@ class CollectionNameTests(unittest.TestCase):
         self.catalog.restore_collection(self.b['id'],2,actor={'name':'Restorer'})
         self.assertEqual(self.catalog.get(self.b['id'])['name'],'Fashion — import greșit')
         self.assertEqual(self.catalog.get(replacement['id'])['name'],'Fashion')
-        self.assertEqual(workbook_bytes(self.catalog.store(self.b['id'])),workbook)
+        self.assertEqual(self.catalog.store(self.b['id']).export_snapshot()['dataset']['workbook'],workbook)
         self.assertEqual(self.catalog.store(self.b['id']).edit_history(),history)
         audit=self.catalog.connection.execute("SELECT * FROM collection_events WHERE action='rename' AND collection_id=?",(self.b['id'],)).fetchone()
         self.assertEqual(audit['actor_name'],'Elena')

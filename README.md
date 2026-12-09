@@ -181,13 +181,12 @@ widths, and draft protection use the shared controls. Sorting survives searches
 and live refresh within the current page; a full reload starts in stored order.
 
 Every plain export uses all active database rows in stored order and the shared
-column order, independently of search, visible columns, and view sorting. Headers,
-blank cells, numeric-looking values, references such as `77G`, and formula-looking
-strings are actual Excel text. Supported font formatting and line breaks are
-retained, with wrapped text and no imported backgrounds. A single export preserves
-unrelated workbook sheets/parts. The selected worksheet is rebuilt from SQLite;
-its original formulas, comments, relationships, and raw data are not retained in
-its template. Combined exports may mix plain and etymon collections.
+column order, regardless of search or hidden columns. It uses the same clean
+SQLite-only exporter as etymon tables: one worksheet per selected collection,
+left/top aligned wrapped text, saved font formatting, calculated widths/heights,
+and white backgrounds unless a different whole-cell fill is explicitly saved.
+Formula-looking cells export empty; SQLite values remain unchanged. Single exports
+omit unrelated original sheets. Combined exports may mix plain and etymon tables.
 
 **Fresh database format**
 
@@ -291,6 +290,51 @@ the results. This is a one-time maintenance tool, not a formatting restriction o
 future edits or imports. It uses the existing project environment and requires no
 Nginx change.
 
+**Audit repeated etymon rows (read-only CLI)**
+
+`check_etymon_rows.py` checks that each active etymon has one etymon-category
+row, using the saved `row_types.is_etymon` role rather than matching a label's
+spelling. It counts table rows, not individual language cells. This detects a
+missing category label after an ETIMON/ row: the importer carries the last label
+forward, potentially classifying several definition rows as etymon rows.
+
+Run on the actual remote databases after copying/pulling the script:
+
+```bash
+cd /opt/ParallelRomanceDB
+sudo -u xldb .venv/bin/python check_etymon_rows.py \
+  --catalog data/catalog.sqlite3 --all \
+  --base-url https://capibara.hopto.org:8080/
+
+# Or choose one active collection by exact name or UUID; repeatable.
+sudo -u xldb .venv/bin/python check_etymon_rows.py \
+  --catalog data/catalog.sqlite3 --collection "MODA_test" \
+  --base-url https://capibara.hopto.org:8080/
+
+# Explicit collection database paths are also accepted, without --catalog.
+.venv/bin/python check_etymon_rows.py /path/to/collection.sqlite3
+```
+
+The report gives collection, etymon number/title, marker-row count, stable row/
+cell IDs, short text previews, and original worksheet rows where available.
+Browser links open the affected etymon; inspect its numbered ETIMON/ rows there.
+Stored sheet positions are database metadata, not necessarily coordinates in a
+fresh alphabetized export. `--json` emits the same report as structured JSON.
+No website credentials are required by the script; it does not contact the site.
+
+This is a **read-only, standard-library-only script**: it opens existing SQLite
+files with `mode=ro` and query-only transactions, performs no migration/repair,
+and can run while the server is available, including with committed WAL data.
+It supports collection schemas 7/8, skips plain tables, and excludes Collections
+Trash and trashed rows/etymons. Empty imported marker headings can legitimately
+have no stored data row; these are accepted and counted separately. A missing
+marker without such a source heading is reported too. The script does not read
+the saved workbook blob or change import/export behavior.
+
+Exit status is **0 when the audit completes**, including when findings need
+review; **2 means a usage, database, or partial-audit error**. A failed collection
+is listed as an error while other selected collections are still inspected.
+
 **General formatting cleanup (remote CLI)**
 
 Use the new `normalize_formatting.py` for the agreed, color-preserving cleanup of
@@ -379,12 +423,9 @@ credentials are retained. The stored etymon template's selected-sheet base fonts
 and fills are patched for the **current browser's empty-cell backgrounds**; its
 formulas/references, rich strings, unrelated sheets and other ZIP parts remain.
 
-This command does not change future editing/import defaults, add paragraph
-alignment controls, or replace the exporter. Until those separate changes land,
-the existing exporter still follows its old template and sizing behavior; it
-cannot reproduce inline text highlights. The agreed fresh SQLite-only export,
-left cell alignment, formula-looking blank output and wrapping/sizing policy
-remain subsequent work.
+This command does not change future editing/import defaults or add paragraph
+alignment controls. The separate clean exporter now uses SQLite formatting with
+left alignment and calculated sizing, as described in the export section below.
 
 **Inspect cleanup differences in History**
 
@@ -443,7 +484,8 @@ The overview and collection selector lead to:
 - **Collections:** create a uniquely named empty collection, or upload an `.xlsx`
   or `.xlsm` workbook and choose the exact worksheet and new collection name.
   Etymon tables start with standard columns/row types; plain tables start with one ordinary column. Imports use the existing
-  workbook layout validation and retain the complete original workbook for export.
+  workbook layout validation. The original workbook is retained internally; exports
+use only the saved collection data and formatting.
   A failed import leaves no partial collection. Cancel removes the staged upload.
   Pending uploads belong to the current admin login, expire after 30 minutes,
   and are cleaned up on the next upload/import request.
@@ -667,65 +709,66 @@ choose **Download Excel**; Cancel/Escape leaves the page unchanged. Close or
 cancel an open editor first. Browsing and downloads remain public, and a plain
 HTML selection page works without JavaScript.
 
-With **one collection**, exports contain **the entire original workbook, with
-that collection's sheet updated**, regardless of the current search. Etymon
-sections are exported in case-insensitive alphabetical order, including in
-combined exports. Each section retains its internal row order, blank/label-only
-rows, and formatting; workbook references follow moved cells. An unedited
-etymon single-collection export retains the exact original workbook bytes when
-its sections are already in alphabetical order. Plain
-exports rebuild the selected worksheet as text as described above.
+Every download is a **fresh `.xlsx` workbook**, containing **one worksheet per
+selected collection**. A single selection exports only that collection, without
+other sheets from its original workbook. Single exports retain the saved sheet
+name (made Excel-safe if necessary); combined tabs use valid, unique versions of
+the collection names. Neither
+export path reads the saved workbook template. No template formulas, conditional
+formatting, merges, charts, comments, macros, defined names or external links are
+carried over. All output files use `.xlsx`, including collections imported from
+`.xlsm` sources. Original files and stored templates remain unchanged.
 
-Merged cells and array formulas must remain within sections that can move
-together. If alphabetizing would split one of these structures, export reports
-the problem instead of creating a damaged workbook.
+Every active saved cell is exported, including cells never edited in the browser.
+Font family, size, foreground color, bold, italic, underline/double underline,
+strikethrough, superscript/subscript, and whole-cell backgrounds come from SQLite.
+Explicit saved formatting takes precedence; bare text falls back to Times New
+Roman 12 pt, red for etymon data and black otherwise. Saved blue notices remain
+blue; the exporter does not independently recolor NEPRELUAT text. Text, diacritics,
+spaces, tabs, nonbreaking spaces and explicit line breaks are retained. Values
+whose first non-whitespace character is `=` export **empty**, without evaluating
+the expression or changing the saved value/history. Other values, including dates
+and numeric-looking strings, export as text.
 
-With **multiple collections**, export creates one `.xlsx` containing exactly one
-worksheet per selected collection, in catalog order. Worksheet tabs use collection
-names, replacing Excel's forbidden characters and shortening/deduplicating names
-where needed; cell text and labels stay exact. Each sheet includes all saved
-content, formatting, additions, and recoverable deletions as reflected by normal
-export. Row/column dimensions, rich text/whitespace, fills, comments, charts,
-tables, and worksheet relationships are retained. Source theme/indexed colors
-are resolved so separate collections keep their colors. Source workbooks are
-never modified.
+Etymon sections follow the existing case-insensitive alphabetical order, retaining
+their saved internal row order. Plain tables follow their saved row/column order.
+Trashed rows/etymons are excluded. Rows are compact: template-only blank rows and
+label-only rows absent from SQLite are not recreated. Empty active etymons receive
+a marker row so they survive export/reimport. Column A is synthesized as `Label`
+for etymon tables; original label/header styles not stored in SQLite cannot be
+recovered. Saved plain-table header HTML is retained. Only the header row is
+frozen; all columns scroll horizontally.
 
-Self-references follow the new tab names. References to another selected sheet
-from the same original workbook follow its new name too; references to omitted
-sheets become `#REF!`. Defined names are scoped to their collection sheet.
-Combined export does not merge workbook macros. Workbooks with external-workbook
-links or workbook-level cell metadata require separate single-collection exports;
-the picker shows an error rather than producing a broken combined workbook.
+All table cells, including headers and blanks, have **thin black borders** on all
+four sides. Cells align **left/top**, with wrapping and no shrinking. Column widths are
+estimated from saved text/font sizes: etymon tables use half-width estimates,
+bounded to **9–35** normal-font characters; plain tables use more generous
+full-width estimates, bounded to **18–70**. Single and combined exports apply
+the policy for each sheet's collection type. Row heights account for the resulting
+widths, font sizes, newlines and saved line spacing
+(default 1.6). Heights are estimates, not Excel's own font-layout calculation.
+Exported rows cap at **120 points** to keep the table easy to scan. If a cell's
+estimated height exceeds that limit, its **full text stays in one cell**, without
+length-warning comments. Enlarge the row manually (up to Excel's
+409-point maximum), widen the column, or expand the formula bar to read the text.
+No continuation rows, extra sheets,
+text truncation or database writes are introduced. Excel cannot reproduce
+background highlights on individual text runs: those stay in SQLite, and affected
+export cells receive an explanatory comment while retaining their whole-cell fill.
+
+Cells exceeding 32,767 UTF-16 code units (conservative for supplementary Unicode)
+or 253 newline characters cause an actionable export error naming the sheet and
+cell; no partial file is created. Readability and rich-text rendering still need
+user verification in the actual Excel/LibreOffice installation.
 
 Combined files go to `exports/combined/` beside the catalog (or under
 `--export-dir`), named `Parallel_Words_YYYY-MM-DD_HH-MM-SS_microseconds+offset.xlsx`.
-Single-collection files keep the paths and names below. In catalog mode, files go to `exports/<collection-id>/` beside the catalog;
-`--export-dir` changes that root while retaining the collection subdirectory.
-Single-database mode uses `exports/` beside the database (or `--export-dir`). Files are named
-`<workbook>_YYYY-MM-DD_HH-MM-SS_microseconds+offset.xlsx` (or `.xlsm`). The time
-zone is Europe/Bucharest. Existing files are never replaced by this operation.
-Back up the SQLite file as well; Excel export is a convenient working copy.
-
-Export uses the original worksheet layout, preserving label spelling,
-spacing, headings, and untouched workbook parts. Added rows are inserted in
-their etymon/category, copying formatting from a matching row when available,
-with the configured default background for their row type.
-New cells receive a complete border outline even when the source row has
-missing edges; existing cells and their borders remain unchanged.
-References to shifted rows in formulas, named ranges, validations, and worksheet
-layout are adjusted; other sheets change only where their references require it.
-An inherited label is made explicit when necessary to preserve its meaning
-after inserting another category. Edited
-text is written as Excel rich text, including fonts, sizes, colors, bold,
-italics, underline, strike, and sub/superscript. Unformatted edited text uses
-the editor's default color and 9 pt sans-serif font (Segoe UI in Excel), rather
-than inheriting the original Excel cell's font/color. Rich-text runs retain
-spaces, tabs, and blank lines, including runs consisting entirely of whitespace.
-Existing formulas stay formulas;
-formula-like text entered in Quill stays text. Excel has no direct equivalent
-of CSS line spacing or per-run text background highlights: export provides
-room through edited row heights, and retains these settings fully in SQLite.
-Original cell and label fills stay intact.
+Single files go to `exports/<collection-id>/` in catalog mode, or `exports/` beside
+the database in single-file mode. `--export-dir` overrides the export root.
+Single filenames use `<source-stem>_YYYY-MM-DD_HH-MM-SS_microseconds+offset.xlsx`.
+The time zone is Europe/Bucharest. Files are created atomically and never replace
+an existing export. Back up SQLite as well: Excel is a working copy, not a complete
+backup of identities, history, Trash, or unsupported browser formatting.
 
 Python export helpers in `excel_export.py`:
 
@@ -745,8 +788,8 @@ finally:
 The overwrite helper copies the database's selected sheet into the named
 existing sheet and preserves the other sheets' data. It uses openpyxl's
 supported worksheet features; advanced drawings and unsupported Excel features
-can be affected. Normal timestamped export preserves the original archive's
-unrelated parts instead. Personal accounts and revision revert remain future work.
+can be affected. Normal timestamped exports create independent workbooks from
+SQLite. Personal accounts and revision revert remain future work.
 
 **Deleting and recovering rows/etymons**
 
@@ -1111,7 +1154,7 @@ deployed remotely by this work.
 | `ADMIN_DESIGN.md` | Administration access rules, pages, routes, and implementation notes |
 | `history.py` | Local attribution/history inspection, including before/after JSON |
 | `lexicon_db.py` | SQLite schema, first import, SQL searches, atomic edits, export snapshots |
-| `excel_export.py` | Single/combined timestamped workbook exports and explicit existing-sheet overwrite |
+| `excel_export.py` / `excel_clean.py` | Clean SQLite-only single/combined XLSX exports, sizing and explicit existing-sheet overwrite |
 | `excel_merge.py` | Combines selected worksheet packages, styles, related parts, and references |
 | `excel_rows.py` | Excel row insertion/removal, inherited labels, and reference adjustments |
 | `cell_editing.py` | Validates Quill text operations and renders safe formatted HTML |
