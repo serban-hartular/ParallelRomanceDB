@@ -1,6 +1,7 @@
 # XLDB development handoff
 
-Updated 2026-12-09: read-only etymon-row audit CLI added;
+Updated 2026-12-09: targeted BLOUSE row-repair CLI added;
+read-only etymon-row audit CLI added;
 clean SQLite-only Excel exports implemented (milestones below);
 read-only history diffs added for cleanup review;
 color-preserving formatting-cleanup CLI built (milestones below);
@@ -45,6 +46,55 @@ user's translations, `paste_this.txt`, and all existing manual acceptance marks.
 Only `paste_this.txt` was untracked at the start of this implementation. No real
 collections, source workbooks, credentials, remote deployment, commit, or push
 were changed by this work.
+
+**Targeted BLOUSE row repair CLI (2026-12-09)**
+
+- After the audit found only BLOUSE, the user authorized building a repair
+  script for their remote database: keep ETYMON N=1 unchanged; reclassify N=2–3
+  as basic senses 1–2 and N=4–7 as semantic extensions 1–4, with appropriate
+  category fills and black foreground except existing blue. Local/remote data
+  have diverged; do not apply to real databases or infer remote IDs from local.
+- New `repair_blouse_rows.py` selects an explicit DB or catalog collection
+  (default name MODA_test), verifies the unique active BLOUSE title, the exact
+  seven-marker layout and unoccupied destination keys including Trash. Uses
+  existing category definitions/full names/default fills. Optional `--etymon N`
+  adds an ID check. No schema migration, app startup, credentials or import-rule
+  changes. Supports schema-7/8 etymon collections.
+- Default preview uses a read-only transaction. `--apply` requires the user to
+  close/cancel editors, stop the service and take their normal backup. It also
+  refuses live leases and creates its own owner-only SQLite backup including
+  WAL beside the DB (or `--backup-dir`) before writing atomically. Backup or
+  history failure leaves the database content unchanged. Repeating the exact
+  corrected category/number layout makes no changes/backup and preserves later
+  formatting edits. Unexpected layouts/categories/markup/colors fail safely.
+- Only six row definitions and their existing cells change. IDs, text/search
+  fields, whitespace, diacritics, emphasis/scripts/highlights, font family/size,
+  line height, positions, old History and Trash are preserved. Reclassified
+  cells' foregrounds become black except pure blue #0000FF (equivalent CSS
+  spellings recognized), which remains blue. Row generations/cell revisions/
+  dataset content revisions advance; stale drafts cannot overwrite the repair.
+- The saved template receives only targeted fill/style clones for those six
+  rows, including empty cells and labels, because the browser still reads some
+  empty-cell fills from it. N=1 styles, source text/labels/fonts, other rows,
+  other worksheets and unrelated ZIP parts stay intact; original Excel files
+  are untouched. Clean export keeps using SQLite alone. No broad normalization.
+- One existing `normalize_formatting` History event (UI **Formatting cleanup**)
+  attributed to **BLOUSE row repair** records all six row and existing cell
+  snapshots. Existing History diff and JSON views handle these snapshots
+  without adding a new action/translation/UI dependency. README has commands.
+- All 13 new disposable tests passed, including mapping/identity/style/blue/text
+  preservation, N=1/unrelated rows/Trash/history, empty browser fills and clean
+  export, original workbook/unrelated ZIP parts, owner-only pre-change backup,
+  idempotence, unexpected numbering/ID/collisions including Trash aliases,
+  unsupported markup, backup/history failures with rollback, live editor/stale
+  draft handling, schema 7 without migration, committed WAL backup, catalog CLI.
+  The combined repair/audit/clean-export/history-diff run passed 47 tests.
+- Read-only local preview matched BLOUSE etymon 3, six rows IDs 28–33 and 37
+  existing cells, using #F7CAAC / #FEF2CB. Catalog and all collection DB hashes
+  stayed unchanged. No real repair, remote execution, deployment, commit/push,
+  credentials, translations, `paste_this.txt` or manual acceptance marks changed.
+  Git was clean at task start; only repair script/tests and README/HANDOFF edits
+  were added by this task.
 
 **Read-only etymon-row audit CLI (2026-12-09)**
 

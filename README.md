@@ -335,6 +335,62 @@ Exit status is **0 when the audit completes**, including when findings need
 review; **2 means a usage, database, or partial-audit error**. A failed collection
 is listed as an error while other selected collections are still inspected.
 
+**Repair the seven BLOUSE etymon rows (remote CLI)**
+
+`repair_blouse_rows.py` performs only the agreed BLOUSE correction. It finds the
+active BLOUSE headword in the chosen collection, checks for seven consecutive
+etymon rows numbered 1–7, and previews these changes:
+
+- N=1 stays unchanged, including all its cell content and formatting.
+- N=2–3 become **SENSURI DE BAZĂ**, numbered 1–2.
+- N=4–7 become **EXTENSII SEMANTICE**, numbered 1–4, using the existing full
+  category name and its configured background color.
+- The six changed rows receive their category backgrounds, including empty
+  browser cells. Their text becomes black except existing pure-blue text
+  (`#0000FF`, including equivalent CSS spellings), which stays blue. Text
+  highlights, other formatting, whitespace, cell/row IDs and source positions
+  are preserved. Other rows, including specialized senses, are untouched.
+
+Run from the installed project directory with its existing environment. Default
+mode is read-only and the default catalog selection is `MODA_test`; no local
+etymon number or collection UUID is hardcoded for the remote database.
+
+```bash
+cd /opt/ParallelRomanceDB
+sudo -u xldb .venv/bin/python repair_blouse_rows.py \
+  --catalog data/catalog.sqlite3 --collection MODA_test
+
+# Close/cancel browser editors, take the normal database backup, then:
+sudo systemctl stop parallel-words.service
+sudo -u xldb .venv/bin/python repair_blouse_rows.py \
+  --catalog data/catalog.sqlite3 --collection MODA_test --apply
+sudo systemctl start parallel-words.service
+
+# Recheck after restarting, then reload BLOUSE in the browser.
+sudo -u xldb .venv/bin/python check_etymon_rows.py \
+  --catalog data/catalog.sqlite3 --collection MODA_test \
+  --base-url https://capibara.hopto.org:8080/
+```
+
+Apply also makes its own SQLite backup, including committed WAL data, beside the
+collection DB: `DB.sqlite3.blouse-rows-backup-TIMESTAMP.sqlite3`, readable only by
+its owner. `--backup-dir PATH` selects another directory writable by `xldb`.
+Inspect the printed backup path. The correction commits in one transaction;
+backup failure or any repair/history error leaves database content unchanged.
+History records the six before/after rows and their existing cells as a
+**Formatting cleanup** event attributed to **BLOUSE row repair**.
+
+The script refuses active editors, unexpected row layouts, occupied destination
+numbers (including Trash), missing/ambiguous categories or unsupported cell
+markup/colors. Do not force past an error; inspect it first. It supports schema
+7/8 etymon collections without migration and accepts an explicit DB path instead
+of `--catalog`. `--etymon N` adds an optional ID check, while still verifying the
+BLOUSE title. A repeat run with the requested categories/numbers already present
+makes no changes or backup; it does not overwrite subsequent formatting edits.
+The original Excel file stays untouched. Only targeted fills in the database's
+saved template change, because the browser still uses these for empty cells;
+clean exports continue to use SQLite data exclusively.
+
 **General formatting cleanup (remote CLI)**
 
 Use the new `normalize_formatting.py` for the agreed, color-preserving cleanup of
