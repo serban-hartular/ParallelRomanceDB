@@ -115,10 +115,10 @@ async function main() {
     let posts = 0;
     page.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/cell")) posts++; });
 
-    const cellLineHeight = await cell().evaluate(element => getComputedStyle(element).lineHeight);
+    const lineRatio = element => { const s = getComputedStyle(element); return parseFloat(s.lineHeight) / parseFloat(s.fontSize); };
     await cell().dblclick();
     if ((await payload()).edit_mode) await page.locator('.cell-editor').waitFor();
-    assert.equal(await page.locator('.ql-editor').evaluate(element => getComputedStyle(element).lineHeight), cellLineHeight);
+    assert.ok(Math.abs(await page.locator('.ql-editor').evaluate(lineRatio) - 1.6) < 0.01);
     const imported = await quillValue();
     assert.equal(await page.locator('.ql-editor').evaluate(element => getComputedStyle(element).color), 'rgb(255, 0, 0)');
     assert.equal(imported.text, "  café  \trich2\nsecond line  \n");
@@ -175,55 +175,24 @@ async function main() {
 
     await cell(1).dblclick();
     if ((await payload()).edit_mode) await page.locator('.cell-editor').waitFor();
-    const editorText = page.locator('.ql-editor');
-    await page.locator('.cell-editor .ql-container').evaluate(element => Quill.find(element).setSelection(0, 3, 'user'));
-    await page.getByRole('button', { name: 'Typography', exact: true }).click();
-    const sizeInput = page.getByLabel('Font size (pt)', { exact: true });
-    await sizeInput.fill('18');
-    await page.getByRole('button', { name: 'Apply size', exact: true }).click();
-    const sized = (await quillValue()).ops;
-    assert.equal(sized.find(op => op.insert === 'not')?.attributes?.size, '18pt', JSON.stringify(sized));
-    assert.ok(sized.some(op => op.insert.includes('es') && op.attributes?.size !== '18pt'));
-    await page.getByLabel('Line spacing (whole cell)', { exact: true }).selectOption('2');
-    const lineRatios = await editorText.locator('p').evaluateAll(lines => lines.map(line => {
-      const style = getComputedStyle(line);
-      return parseFloat(style.lineHeight) / parseFloat(style.fontSize);
-    }));
-    assert.ok(lineRatios.length >= 2);
-    assert.ok(lineRatios.every(ratio => Math.abs(ratio - 2) < 0.01));
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    assert.equal(await page.getByRole('button', {name:'Typography', exact:true}).count(), 0);
+    await page.locator('.cell-editor .ql-container').evaluate(element => Quill.find(element).setSelection(0, 0, 'user'));
+    await page.getByRole('button', {name:'Align right', exact:true}).click();
+    await page.getByRole('button', {name:'Close', exact:true}).click();
     await page.locator('.cell-editor').waitFor({state:'detached'});
-    await waitState(page, () => JSON.parse(document.querySelector('.workspace-data').textContent).rows[1].editors.content_0.line_height === 2);
+    await waitState(page, () => JSON.parse(document.querySelector('.workspace-data').textContent).rows[1].content_0.includes('text-align: right'));
     await waitGrid();
-    assert.ok((await payload()).rows[1].content_0.includes('font-size: 18pt'));
-    assert.equal(await cell(1).evaluate(element => parseFloat(getComputedStyle(element).lineHeight) / parseFloat(getComputedStyle(element).fontSize)), 2);
     await cell(1).dblclick();
-    if ((await payload()).edit_mode) await page.locator('.cell-editor').waitFor();
-    assert.equal((await quillValue()).ops.find(op => op.insert === 'not').attributes.size, '18pt');
-    await page.getByRole('button', { name: 'Typography', exact: true }).click();
-    assert.equal(await page.getByLabel('Line spacing (whole cell)', { exact: true }).inputValue(), '2');
-    await page.getByLabel('Line spacing (whole cell)', { exact: true }).selectOption('3');
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.locator('.cell-editor').waitFor();
+    const aligned = (await quillValue()).ops;
+    assert.ok(aligned.some(op => op.attributes?.align === 'right'));
+    await page.getByRole('button', {name:'Justify', exact:true}).click();
+    await page.getByRole('button', {name:'Cancel', exact:true}).click();
     await page.locator('.cell-editor').waitFor({state:'detached'});
-    assert.equal((await payload()).rows[1].editors.content_0.line_height, 2);
+    assert.ok((await payload()).rows[1].content_0.includes('text-align: right'));
     assert.equal(posts, 1);
-    // Spacing alone must count as an edit, even when the Delta is unchanged.
-    await cell(1).dblclick();
-    if ((await payload()).edit_mode) await page.locator('.cell-editor').waitFor();
-    await page.getByRole('button', { name: 'Typography', exact: true }).click();
-    await page.getByLabel('Line spacing (whole cell)', { exact: true }).selectOption('1.5');
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
-    await page.locator('.cell-editor').waitFor({state:'detached'});
-    await waitState(page, () => JSON.parse(document.querySelector('.workspace-data').textContent).rows[1].editors.content_0.line_height === 1.5);
-    await waitGrid();
-    await cell(1).dblclick();
-    if ((await payload()).edit_mode) await page.locator('.cell-editor').waitFor();
-    await page.getByRole('button', { name: 'Typography', exact: true }).click();
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
-    await page.locator('.cell-editor').waitFor({state:'detached'});
-    assert.equal(posts, 2);
     posts = 0;
-    console.log('ok - inherited line height, selected font size, whole-cell spacing, reopening and Cancel');
+    console.log('ok - paragraph alignment saves/reopens, Cancel retains original alignment, Typography removed');
 
     const otherContext = await browser.newContext();
     otherContext.setDefaultNavigationTimeout(60000);
@@ -283,7 +252,7 @@ async function main() {
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await page.locator('.cell-editor').waitFor({state:'detached'});
     console.log("ok - Search mode highlights saved content; switching to Edit mode keeps plaintext and loads formatted originals");
-    assert.equal(await cell(1).evaluate(element => parseFloat(getComputedStyle(element).lineHeight) / parseFloat(getComputedStyle(element).fontSize)), 1.5);
+    assert.ok(Math.abs(await cell(1).evaluate(lineRatio) - 1.6) < 0.01);
 
     await cell(1, "content_1").dblclick();
     if ((await payload()).edit_mode) await page.locator('.cell-editor').waitFor();
@@ -327,12 +296,13 @@ from io import BytesIO
 from pathlib import Path
 from openpyxl import load_workbook
 workbook = load_workbook(BytesIO(Path(sys.argv[1]).read_bytes()), rich_text=True)
-assert str(workbook.worksheets[0]['B2'].value) == '  Prăjitură  \\nline two  '
-assert str(workbook.worksheets[0]['B4'].value) == 'other'
-assert workbook['Other sheet']['A1'].value == 'not edited'
+values = [str(cell.value) for row in workbook.active for cell in row]
+assert '  Prăjitură  \\nline two  ' in values
+assert 'other' in values
+assert len(workbook.worksheets) == 1
 workbook.close()
 `, await download.path()]);
-    console.log('ok - timestamped full-workbook download includes saved edits and untouched sheets');
+    console.log('ok - timestamped clean download includes saved edits and only the selected worksheet');
 
     await page.goto(`${url}?reset=1&etimon=3`);
     await waitGrid();

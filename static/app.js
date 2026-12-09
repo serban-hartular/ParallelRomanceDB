@@ -291,6 +291,8 @@
       quillEditor = window.XLDBCellEditor.open(cell, {
         html:acquired.html,
         lineHeight:acquired.line_height,
+        defaultColor:cell.getRow().getData().default_text_color || '#000000',
+        normalizePastedFont:payload.editor.normalize_pasted_font,
         warnings:acquired.warnings,
         async onSave(ops,lineHeight) {
           if (stopped || performance.now()>=leaseDeadline) {

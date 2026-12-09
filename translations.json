@@ -2671,6 +2671,22 @@
     "en": "Excel cannot reproduce background highlights within a cell; the saved highlights remain in Parallel Words.",
     "ro": "Excel nu poate reproduce culori de fundal diferite pentru fragmente de text din aceeași celulă; evidențierile salvate rămân în Parallel Words."
   },
+  "Align left": {
+    "en": "Align left",
+    "ro": "Aliniere la stânga"
+  },
+  "Align right": {
+    "en": "Align right",
+    "ro": "Aliniere la dreapta"
+  },
+  "Align center": {
+    "en": "Align center",
+    "ro": "Aliniere la centru"
+  },
+  "Justify": {
+    "en": "Justify",
+    "ro": "Aliniere justificată"
+  },
   "Exports include all saved entries, regardless of your search. Text wraps and aligns left; cells beginning with = are exported empty.": {
     "en": "Exports include all saved entries, regardless of your search. Text wraps and aligns left; cells beginning with = are exported empty.",
     "ro": "Exporturile includ toate intrările salvate, indiferent de căutare. Textul se încadrează în celule și se aliniază la stânga; celulele care încep cu = sunt exportate goale."

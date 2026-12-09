@@ -424,6 +424,11 @@ export/import help text, and translations. It needs no dependency or schema
 change and does not normalize collection data. Deploy both Python files together,
 restart `parallel-words.service`, and reload browsers. Single and combined exports
 now use saved SQLite formatting for every cell and omit unselected template sheets.
-Font/default/alignment editor controls are separate future work. Verify long-cell
+The subsequent editor update adds TNR 12 defaults, four paragraph alignment
+buttons and `EDITOR_NORMALIZE_PASTED_FONT` in `config.py` (True by default).
+Ship its Python, JavaScript/CSS and translation changes together, restart and
+reload browsers. It requires no schema migration or bulk cleanup; False restores
+the previous paste-font behavior for future pastes. Browser paragraph alignment
+is retained in SQLite, while Excel remains left-aligned. Verify long-cell
 readability and sizing in the actual Excel installation; the automated checks use
 only generated workbooks/databases. Read README's export section for limits.

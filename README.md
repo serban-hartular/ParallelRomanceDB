@@ -1074,28 +1074,43 @@ source workbook is never overwritten by the website. Run one application
 process for now; the signed editor-token handling is scoped to that process.
 
 The toolbar supports bold, italics, underline, strikethrough, sub/superscript,
-text colors, and text highlights. Imported font families/sizes are retained
+text colors, text highlights, and **left, right, center and justified paragraph
+alignment**. Alignment applies to the current paragraph or all paragraphs touched
+by the selection. It is saved in SQLite and restored when reopening a cell;
+Excel export remains left-aligned throughout. Blank paragraphs and existing
+line breaks/spaces remain part of the text.
+Active formatting and alignment buttons are marked in blue.
+
+Unformatted typing and newly created content default to **Times New Roman,
+12 pt**, with red (`#FF0000`) in etymon rows and black elsewhere. Font defaults
+are included in saved HTML as well as editor display. Existing font families/sizes are retained
 where supported by Quill; saving an edited cell converts that cell's formatting
 to Quill's supported formats (for example, double underline becomes underline).
 Content cells in etymon-marker rows default to plain red (`#FF0000`), including
 new etymons, empty-cell typing, and the text-color picker's default/reset option.
 Explicit text colors, including blue warning text, take precedence. Saved default
-red text retains that color in Excel exports; other row types keep their usual
-default text color. Imported explicit colors are preserved.
+red text retains that color in Excel exports. Imported explicit colors are preserved.
 Workbook cell and label background fills remain separate and unchanged.
 There are no images, links, or embedded HTML in edited content. The server
 validates text/format operations and creates escaped HTML itself.
 The cell editor disables browser spellchecking, autocomplete, autocorrection,
 automatic capitalization, and writing suggestions for multilingual entries.
 
-Quill uses the cell's line height when it opens. **Typography** reveals a
-font-size input (points) and a line-spacing menu. Select text, enter a size,
-then click **Apply size** (or press Enter in the size input); with only a cursor,
-the size applies to subsequent typing. Line spacing applies to the **entire
-cell**, independently of the text selection, and previews immediately. **Close**
-saves both text and typography; **Cancel** discards both. Merely opening the
-Typography menu does not change the cell. Saved line spacing carries through
-formatted/plain-text views, the HTML fallback, and reopening the editor.
+Pasted text adopts **Times New Roman 12 pt**, preserving supported emphasis,
+colors, text highlights, scripts and alignment. Superscripts/subscripts remain
+relatively smaller. This applies to rich and plain clipboard text, including
+paste at a differently styled cursor. To restore the previous paste behavior,
+set `EDITOR_NORMALIZE_PASTED_FONT = False` in `config.py`, restart the app and
+reload browsers. Pasted fonts/sizes are then retained where Quill supports them.
+The switch affects future paste operations only; opening an existing cell does
+not normalize its saved formatting, and it does not change Excel import rules.
+
+The **Typography** menu has been removed. Font size and line spacing have no
+editor controls. The normal line spacing is **1.6**; saved overrides from older
+cells remain respected and are preserved when editing. **Close** saves text and
+formatting; **Cancel** discards the draft. Closing without changes retains the
+original HTML exactly. No database cleanup or migration is needed for this UI
+update.
 
 **Adding rows and etymons**
 

@@ -58,6 +58,8 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
     if test_config:
         app.config.update(test_config)
     init_i18n(app)
+    if type(app.config['EDITOR_NORMALIZE_PASTED_FONT']) is not bool:
+        raise ValueError('EDITOR_NORMALIZE_PASTED_FONT must be True or False.')
     if not re.fullmatch(r'#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?', app.config['SEARCH_HIGHLIGHT_COLOR']):
         raise ValueError(_('SEARCH_HIGHLIGHT_COLOR must be a #RGB or #RRGGBB hex color.'))
 
@@ -438,6 +440,7 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
                 'dataset': dataset_key,
                 'content_version':store.content_version(),
                 'refresh_ms':app.config['LIVE_REFRESH_SECONDS'] * 1000,
+                'editor':{'normalize_pasted_font':app.config['EDITOR_NORMALIZE_PASTED_FONT']},
                 'collection_name':collection_name,
                 'collection_options':[{'id':entry['id'],'name':entry['name'],'url':url_for('index',collection_id=entry['id'])} for entry in catalog.collections()] if catalog else [],
                 'source_label':source_label,

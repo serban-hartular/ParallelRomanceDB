@@ -101,11 +101,11 @@ async function main() {
     const editor = page.getByRole('group',{name:'Editează celula',exact:true});
     await editor.waitFor();
     await editor.getByRole('button',{name:'Aldin',exact:true}).waitFor();
-    await editor.getByRole('button',{name:'Tipografie',exact:true}).click();
-    const size = editor.getByLabel('Mărime font (pt)',{exact:true});
-    await size.fill('0');
-    await editor.getByRole('button',{name:'Aplică mărimea',exact:true}).click();
-    assert.match(await size.evaluate(node => node.validationMessage),/Introduceți un număr valid/);
+    await editor.getByRole('button',{name:'Aliniere la stânga',exact:true}).waitFor();
+    await editor.getByRole('button',{name:'Aliniere la dreapta',exact:true}).waitFor();
+    await editor.getByRole('button',{name:'Aliniere la centru',exact:true}).waitFor();
+    await editor.getByRole('button',{name:'Aliniere justificată',exact:true}).waitFor();
+    assert.equal(await editor.getByRole('button',{name:'Tipografie',exact:true}).count(),0);
     const draft = editor.getByRole('textbox',{name:'Conținutul celulei',exact:true});
     await draft.fill('unsaved literal Cancel');
     await page.getByRole('link',{name:'English',exact:true}).click();

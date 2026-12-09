@@ -199,6 +199,8 @@ def parse_runs(source, default_color):
         style = _run_style(node, inherited, outer=outer)
         if node['tag'] == 'br':
             return [('\n', style)]
+        if node['tag'] in ('p', 'div') and len(node['children']) == 1 and isinstance(node['children'][0], dict) and node['children'][0]['tag'] == 'br':
+            return []  # Empty paragraph placeholder; siblings supply the break.
         result = []
         previous_block = False
         for child in node['children']:

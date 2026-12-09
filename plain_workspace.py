@@ -78,6 +78,7 @@ def context(store, preferences, editor, authorized, tokens, config, collection_n
                 'configured':config['editor_configured'],'login_url':url_for('login_editor'),'logout_url':url_for('logout_editor')},
         'dataset':store.metadata['id'], 'content_version':store.content_version(),
         'refresh_ms':config['LIVE_REFRESH_SECONDS']*1000,
+        'editor':{'normalize_pasted_font':config['EDITOR_NORMALIZE_PASTED_FONT']},
         'collection_name':collection_name, 'collection_options':collection_options,
         'source_label':f"{store.metadata['source_name']} · {store.metadata['sheet_name']}",
         'initial_column':names[0] if names else '', 'filters':{'label':[],'column':names},

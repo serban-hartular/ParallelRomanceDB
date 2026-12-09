@@ -7,22 +7,35 @@
 
   function configure() {
     if (configured) return;
-    for (const name of ["font", "size"]) {
+    for (const name of ["font", "size", "align"]) {
       const format = Quill.import(`attributors/style/${name}`);
-      format.whitelist = null;
+      if (name !== "align") format.whitelist = null;
       Quill.register(format, true);
     }
     configured = true;
   }
 
-  function open(cell, { html, lineHeight, onSave, onFinish, onBeforeClose, onClose, warnings = [] }) {
+  function storedText(node) {
+    if (node.nodeType === Node.TEXT_NODE) return node.data;
+    if (node.tagName === 'BR') return '\n';
+    if (['P', 'DIV'].includes(node.tagName) && node.childNodes.length === 1 && node.firstChild.tagName === 'BR') return '';
+    const parts = [];
+    let previousBlock = false;
+    for (const child of node.childNodes) {
+      const block = ['P', 'DIV'].includes(child.tagName);
+      if (parts.length && (block || previousBlock)) parts.push('\n');
+      parts.push(storedText(child));
+      previousBlock = block;
+    }
+    return parts.join('');
+  }
+
+  function open(cell, { html, lineHeight, defaultColor = '#000000', normalizePastedFont = true, onSave, onFinish, onBeforeClose, onClose, warnings = [] }) {
     if (current || typeof Quill === "undefined") return false;
     configure();
     const element = cell.getElement();
     const cellStyle = getComputedStyle(element);
-    const inheritedHeight = parseFloat(cellStyle.lineHeight) / parseFloat(cellStyle.fontSize);
-    const initialLineHeight = lineHeight || (Number.isFinite(inheritedHeight) ? Number(inheritedHeight.toFixed(3)) : 1.6);
-    let currentLineHeight = initialLineHeight;
+    const currentLineHeight = lineHeight || 1.6;
     const originalNodes = [...element.childNodes];
     const originalHeight = cell.getRow().getElement().style.height;
     const panel = document.createElement("div");
@@ -36,11 +49,15 @@
       ["bold", "", t("Bold")], ["italic", "", t("Italic")],
       ["underline", "", t("Underline")], ["strike", "", t("Strikethrough")],
       ["script", "sub", t("Subscript")], ["script", "super", t("Superscript")],
+      ["align", "", t("Align left")], ["align", "right", t("Align right")],
+      ["align", "center", t("Align center")], ["align", "justify", t("Justify")],
     ]) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = `ql-${name}`;
-      if (value) button.value = value;
+      // Boolean toggles need no value attribute. Empty value means "reset"
+      // to Quill, which is correct only for the explicit Align left control.
+      if (value || name === 'align') button.value = value;
       button.title = title;
       button.setAttribute("aria-label", title);
       toolbar.append(button);
@@ -53,44 +70,7 @@
     }
     const toolbarRow = document.createElement("div");
     toolbarRow.className = "cell-editor-toolbar-row";
-    const typography = document.createElement("button");
-    typography.type = "button";
-    typography.className = "cell-editor-typography-toggle";
-    typography.textContent = t("Typography");
-    typography.setAttribute("aria-expanded", "false");
-    typography.setAttribute("aria-controls", "cell-editor-typography-menu");
-    toolbarRow.append(toolbar, typography);
-    const menu = document.createElement("div");
-    menu.id = "cell-editor-typography-menu";
-    menu.className = "cell-editor-typography-menu";
-    menu.hidden = true;
-    const sizeLabel = document.createElement("label");
-    sizeLabel.textContent = t("Font size (pt)");
-    const sizeInput = document.createElement("input");
-    sizeInput.type = "number";
-    sizeInput.min = "1";
-    sizeInput.max = "200";
-    sizeInput.step = "any";
-    sizeInput.required = true;
-    sizeInput.placeholder = t("Mixed");
-    sizeLabel.append(sizeInput);
-    const applySize = document.createElement("button");
-    applySize.type = "button";
-    applySize.textContent = t("Apply size");
-    const spacingLabel = document.createElement("label");
-    spacingLabel.textContent = t("Line spacing (whole cell)");
-    const spacing = document.createElement("select");
-    spacing.setAttribute("aria-label", t("Line spacing (whole cell)"));
-    const heights = [...new Set([1, 1.15, 1.5, 1.6, 2, 2.5, 3, initialLineHeight])].sort((a, b) => a - b);
-    heights.forEach(height => {
-      const option = document.createElement("option");
-      option.value = String(height);
-      option.textContent = `${height}×`;
-      spacing.append(option);
-    });
-    spacing.value = String(currentLineHeight);
-    spacingLabel.append(spacing);
-    menu.append(sizeLabel, applySize, spacingLabel);
+    toolbarRow.append(toolbar);
     const notice = document.createElement('p');
     notice.className = 'cell-editor-notice';
     notice.setAttribute('role','status');
@@ -112,12 +92,12 @@
     const status = document.createElement("span");
     status.setAttribute("role", "status");
     actions.append(close, cancel, status);
-    panel.append(notice, toolbarRow, menu, host, actions);
+    panel.append(notice, toolbarRow, host, actions);
     element.replaceChildren(panel);
     element.classList.add("is-editing");
     const quill = new Quill(host, {
       theme: "snow",
-      formats: ["bold", "italic", "underline", "strike", "script", "font", "size", "color", "background"],
+      formats: ["bold", "italic", "underline", "strike", "script", "font", "size", "color", "background", "align"],
       modules: { toolbar },
     });
     // Quill replaces color selects with focusable picker labels. Name those
@@ -144,18 +124,49 @@
       if (decorations.includes("underline")) attributes.underline = true;
       if (decorations.includes("line-through")) attributes.strike = true;
       const script = { super: "super", sub: "sub" }[node.style.verticalAlign];
-      if (script) attributes.script = script;
+      if (script) {
+        attributes.script = script;
+        // Our saved HTML renders scripts with relative size. Quill's size
+        // attributor otherwise retains the literal "smaller" as an invalid pt.
+        if (node.style.fontSize === 'smaller') attributes.size = null;
+      }
       return delta.compose(new Delta().retain(delta.length(), attributes));
     });
     const source = document.createElement("div");
     source.innerHTML = html;
     // The workbook's outer fill belongs to the whole cell, not to text runs.
     if (source.firstElementChild?.tagName === "DIV") source.firstElementChild.style.backgroundColor = "";
-    quill.setContents(quill.clipboard.convert({ html: source.innerHTML }), "silent");
+    let loaded = quill.clipboard.convert({ html: source.innerHTML });
+    // Clipboard conversion may consume terminal line breaks as Quill's required
+    // document newline. Keep every stored break, then supply that extra newline.
+    const expected = storedText(source) + '\n';
+    const actual = loaded.ops.map(op => op.insert).join('');
+    const missing = expected.slice(actual.length);
+    if (expected.startsWith(actual) && /^\n+$/.test(missing)) {
+      const align = loaded.ops.at(-1)?.attributes?.align;
+      loaded = loaded.insert(missing, align ? {align} : undefined);
+    }
+    quill.setContents(loaded, "silent");
     quill.root.style.lineHeight = String(currentLineHeight);
     // Inherit the row's default text color without coloring editor controls.
     // Explicit run colors continue to override it; the picker default restores it.
-    quill.root.style.color = cellStyle.color;
+    quill.root.style.color = defaultColor;
+    quill.root.style.fontFamily = '"Times New Roman", serif';
+    quill.root.style.fontSize = '12pt';
+    // Only future clipboard conversions are paste operations. Initial loading
+    // above retains existing fonts/sizes and never silently normalizes a cell.
+    const convert = quill.clipboard.convert.bind(quill.clipboard);
+    quill.clipboard.convert = (...args) => {
+      const delta = convert(...args);
+      if (!normalizePastedFont) return delta;
+      return new Delta(delta.ops.map(op => {
+        const attributes = {...op.attributes, font:'Times New Roman'};
+        // Scripts inherit the 12 pt baseline and remain relatively smaller.
+        if (attributes.script) delete attributes.size;
+        else attributes.size = '12pt';
+        return {...op, attributes};
+      }));
+    };
     const initial = JSON.stringify(quill.getContents());
     quill.history.clear();
     quill.root.setAttribute("aria-label", t("Cell contents"));
@@ -168,49 +179,6 @@
     quill.root.setAttribute("autocapitalize", "off");
     quill.root.setAttribute("writingsuggestions", "false");
     let saving = false;
-    let selection = { index: 0, length: 0 };
-
-    function updateSize() {
-      const size = quill.getFormat(selection).size;
-      const pixels = parseFloat(getComputedStyle(quill.root).fontSize);
-      const points = typeof size === "string" ? parseFloat(size) * (size.endsWith("px") ? 0.75 : 1) : pixels * 0.75;
-      sizeInput.setCustomValidity('');
-      sizeInput.value = Array.isArray(size) ? "" : String(Number(points.toFixed(2)));
-    }
-
-    quill.on("selection-change", range => {
-      if (range) {
-        selection = { index: range.index, length: range.length };
-        updateSize();
-      }
-    });
-    typography.addEventListener("click", () => {
-      menu.hidden = !menu.hidden;
-      typography.setAttribute("aria-expanded", String(!menu.hidden));
-      cell.getRow().normalizeHeight();
-      if (!menu.hidden) sizeInput.focus();
-    });
-    function changeSize() {
-      if (!sizeInput.reportValidity()) return;
-      const size = `${Number(sizeInput.value)}pt`;
-      quill.setSelection(selection, "silent");
-      quill.format("size", size, "user");
-      updateSize();
-      cell.getRow().normalizeHeight();
-    }
-    applySize.addEventListener("click", changeSize);
-    sizeInput.addEventListener("keydown", event => {
-      if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
-        event.preventDefault();
-        changeSize();
-      }
-    });
-    spacing.addEventListener("change", () => {
-      currentLineHeight = Number(spacing.value);
-      quill.root.style.lineHeight = String(currentLineHeight);
-      cell.getRow().normalizeHeight();
-    });
-    updateSize();
 
     function restore() {
       onBeforeClose?.();
@@ -226,7 +194,7 @@
 
     async function finish(save = true) {
       if (saving) return false;
-      if (!save || (JSON.stringify(quill.getContents()) === initial && currentLineHeight === initialLineHeight)) {
+      if (!save || (JSON.stringify(quill.getContents()) === initial)) {
         saving = true;
         close.disabled = cancel.disabled = true;
         status.textContent = t('Closing…');
@@ -240,11 +208,10 @@
       }
       saving = true;
       close.disabled = cancel.disabled = true;
-      typography.disabled = sizeInput.disabled = applySize.disabled = spacing.disabled = true;
       quill.enable(false);
       status.textContent = t("Saving…");
       try {
-        await onSave(quill.getContents().ops, currentLineHeight);
+        await onSave(quill.getContents().ops, lineHeight ?? null);
         restore();
         return true;
       } catch (error) {
@@ -254,7 +221,6 @@
         saving = false;
         close.disabled = lockLost;
         cancel.disabled = false;
-        typography.disabled = sizeInput.disabled = applySize.disabled = spacing.disabled = lockLost;
         quill.enable(!lockLost);
         if (lockLost) status.textContent = lockMessage;
       }
@@ -267,7 +233,6 @@
         lockMessage = message;
         status.textContent = message;
         close.disabled = true;
-        typography.disabled = sizeInput.disabled = applySize.disabled = spacing.disabled = true;
         quill.enable(false);
         // The draft remains visible/selectable so it can be copied.
       },

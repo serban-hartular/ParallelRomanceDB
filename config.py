@@ -30,6 +30,11 @@ AUTH_DATABASE_PATH = None
 EDIT_HEARTBEAT_SECONDS = 30
 EDIT_LEASE_SECONDS = 300
 
+# Pasted text adopts Times New Roman 12 pt while keeping emphasis, colors and
+# scripts. Set False to retain pasted fonts/sizes. Restart and reload browsers.
+# This affects paste only; opening existing content does not normalize it.
+EDITOR_NORMALIZE_PASTED_FONT = True
+
 # Browsing tabs check for committed content changes, including local recovery.
 LIVE_REFRESH_SECONDS = 5
 

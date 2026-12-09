@@ -1,6 +1,7 @@
 # XLDB development handoff
 
-Updated 2026-12-09: targeted BLOUSE row-repair CLI added;
+Updated 2026-12-09: paragraph alignment/editor defaults/configurable paste fonts implemented;
+targeted BLOUSE row-repair CLI added (user reports remote BLOUSE issue solved);
 read-only etymon-row audit CLI added;
 clean SQLite-only Excel exports implemented (milestones below);
 read-only history diffs added for cleanup review;
@@ -46,6 +47,83 @@ user's translations, `paste_this.txt`, and all existing manual acceptance marks.
 Only `paste_this.txt` was untracked at the start of this implementation. No real
 collections, source workbooks, credentials, remote deployment, commit, or push
 were changed by this work.
+
+**Paragraph alignment, editor defaults and paste policy (2026-12-09)**
+
+- User authorized implementing TNR 12 editor/new-content defaults, correct row
+  foregrounds, removal of Tipografie/Typography, and four paragraph alignment
+  buttons. They accepted TNR 12 for pasted text provided a config switch makes
+  this policy easy to reverse. They report the remote BLOUSE issue is solved.
+- Follow-up: user found mouse clicks on bold/italic/underline/strike ineffective
+  and their active indicators inverted, while keyboard shortcuts worked. The
+  toolbar change had incorrectly assigned `value=""` to Boolean toggle buttons;
+  Quill treats these as reset/default controls. Fixed by assigning a value only
+  to valued script/alignment buttons, retaining the empty value for Align left.
+  Quill now marks active emphasis and alignment consistently blue. Added actual
+  button on/off checks for all four formats, Ctrl+B/I/U synchronization, SVG
+  blue/black and aria-pressed state, bold-only vs italic-off, cursor typing, and
+  saving/reopening mouse-applied bold to the browser matrix. The regression
+  failed before the fix (plain text incorrectly had Bold aria-pressed=true).
+  All four etymon/plain × paste on/off browser combinations passed after the
+  fix, including existing alignment/whitespace/paste checks. JavaScript syntax
+  and git diff whitespace checks passed; no backend/data change for this fix.
+- `config.py`: `EDITOR_NORMALIZE_PASTED_FONT = True`; Boolean validated at app
+  startup and sent in both etymon/plain workspace payloads. False restores
+  supported pasted font families/sizes. Restart/reload after changing it. The
+  setting applies only to future rich/plain clipboard conversions, not initial
+  loading, existing SQLite content or workbook imports. Existing translation
+  values remain unchanged; four translated alignment labels were appended.
+- `static/cell_editor.js` uses TNR 12 and row red/black as the unformatted
+  baseline; explicit colors including blue and inline formatting remain in
+  force. Rich/plain paste adopts TNR 12 when enabled, retaining emphasis,
+  scripts (relative smaller size), highlights, colors and paragraph alignment.
+  Existing fonts/sizes load intact; no-op Close preserves original HTML exactly.
+  The Typography menu, font-size input and line-spacing controls are removed.
+  Existing saved line-height overrides remain respected and preserved; default
+  is 1.6. Removing controls no longer writes an inherited line height on save.
+- Bundled Quill's style alignment attributor is enabled. Left/right/center/
+  justify buttons format the cursor paragraph or all selected paragraphs.
+  `cell_editing.py` accepts allowlisted alignment on newline operations only,
+  builds escaped zero-margin paragraphs with visible empty placeholders, and
+  stores explicit TNR 12 + default foregrounds in the wrapper (also for newly
+  created rows/etymons/plain cells). Existing supported inline overrides remain
+  valid. No schema migration or bulk rewrite. Excel stays left-aligned and
+  keeps every saved line break; tested with mixed alignment and blank lines.
+- Quill can treat a terminal stored newline as its mandatory document newline.
+  Browser loading now compares source text with clipboard Delta text and adds
+  only missing terminal newlines, preserving trailing blank lines after resetting
+  all alignment to left. Script HTML with relative `smaller` no longer reloads
+  as an invalid numeric font-size attribute. `normalize_formatting.parse_runs`
+  now recognizes empty paragraph `<br>` placeholders without adding extra
+  breaks, matching existing History/export readers. Direct preservation tests
+  cover these representations and the cleanup parser.
+- New Python checks cover default font/foreground/script sizing, paragraph
+  whitespace/diacritics/escaping/blank lines, History/plaintext/left XLSX export,
+  rejected unsafe/misplaced alignments without data changes, and config payload.
+  The initial 41 editor/cleanup checks passed. The full Python attempt ran 369
+  tests, with 11 errors and two failures entirely due to missing ignored
+  `db/example.xlsx` (DeploymentTests/FlaskAppTests setup, two example import/search
+  cases and CLI default-workbook cases). This is a fixture limitation, not a
+  passing full-suite claim. No real data was substituted for it. The final
+  expanded editor/plain/creation/export/cleanup/history/localization/BLOUSE
+  verification passed all 125 tests. JavaScript syntax and git diff whitespace
+  checks passed.
+- Browser verification uses only generated temporary collections/workbooks:
+  new `test_editor_alignment_browser.js` passed all four etymon/plain × paste
+  on/off combinations, including actual rich/plain paste events, styled-caret
+  paste, legacy Arial 19 loading/no-op, four alignments, multi-paragraph reset,
+  leading/interior/trailing blank lines, save/reopen, scripts and Cancel.
+  Updated existing editor regression passed 17 groups; its removed typography
+  expectations were replaced with alignment checks and stale export-template
+  assertions updated to the existing clean/selected-sheet/alphabetical exporter.
+  Localization (three), column width (seven), and lease/session (six) browser
+  groups also passed. All five browser scripts exited successfully. Final
+  paragraph-newline fix was covered by the new matrix plus subsequent localization,
+  width and lease runs; the first 17-group editor pass preceded that loading fix.
+- No real collection normalization/repair, credentials, deployment, commit/push,
+  `paste_this.txt`, manual acceptance marks, alphabetical ordering or layout
+  preferences changed. Git was clean at task start. README documents defaults,
+  alignment and the paste-policy rollback switch.
 
 **Targeted BLOUSE row repair CLI (2026-12-09)**
 

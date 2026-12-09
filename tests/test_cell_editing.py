@@ -2,14 +2,19 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.styles import PatternFill
 
 from cell_editing import render_delta
+from excel_clean import RichHTML
+from excel_export import workbook_bytes
+from history_diff import visible_text
+from normalize_formatting import parse_runs
 from main import create_app
 from tests.auth_helpers import authenticate, save_edit
 from tests.test_flask_app import Page
@@ -101,7 +106,8 @@ class CellEditingTests(unittest.TestCase):
         self.assertEqual(self.editor(payload, row, field)['html'], '')
         self.assertEqual(self.save(payload, [{'insert': 'new text\n'}], row=row, field=field).status_code, 200)
         updated = self.payload()
-        self.assertEqual(updated['rows'][row][field], '<div style="white-space: pre-wrap">new text</div>')
+        self.assertEqual(visible_text({'content': updated['rows'][row][field]}), 'new text')
+        self.assertIn('font-family: Times New Roman; font-size: 12pt', updated['rows'][row][field])
         self.assertEqual(updated['rows'][row]['backgrounds'][field], '#FFFFAA')
         self.assertEqual(self.save(updated, [{'insert': '\n'}], row=row, field=field).status_code, 200)
         cleared = self.payload()
@@ -222,15 +228,71 @@ class CellEditingTests(unittest.TestCase):
         self.assertEqual(self.save(payload, [{'insert': 'x' * 70000 + '\n'}]).status_code, 413)
         self.assertIn('café', self.editor(self.payload())['html'])
 
+    def test_alignment_saves_text_history_and_left_aligned_export(self):
+        payload = self.payload()
+        ops = [{'insert': '  Șară\t'}, {'insert': '\n', 'attributes': {'align': 'right'}},
+               {'insert': '\n', 'attributes': {'align': 'center'}},
+               {'insert': 'blue ', 'attributes': {'color': '#0000FF', 'bold': True}},
+               {'insert': '\n', 'attributes': {'align': 'justify'}}, {'insert': '\n'}]
+        self.assertEqual(self.save(payload, ops).status_code, 200)
+        store = self.app.extensions['lexicon_store']
+        current = store.cell((1, 'ETIMON/ CORESPONDENTE ROMANICE', 1, 'LIMBA FRANCEZĂ'))
+        self.assertEqual(current['plaintext_content'], '  Șară\t\n\nblue \n')
+        self.assertEqual(visible_text(current), current['plaintext_content'])
+        self.assertEqual(''.join(p.text for p in RichHTML(current['content']).parts), current['plaintext_content'])
+        for align in ('right', 'center', 'justify', 'left'):
+            self.assertIn('text-align: ' + align, current['content'])
+        self.assertIn('font-family: Times New Roman; font-size: 12pt', current['content'])
+        event = store.edit_history()[0]
+        self.assertIn('text-align: justify', str(event))
+        book = load_workbook(BytesIO(workbook_bytes(store)), rich_text=True); self.addCleanup(book.close)
+        cell = next(cell for row in book.active for cell in row if str(cell.value) == current['plaintext_content'])
+        self.assertEqual(cell.alignment.horizontal, 'left')
+        self.assertEqual(sha256(self.path.read_bytes()).digest(), self.original)
+
+    def test_invalid_alignment_cannot_write_or_change_revision(self):
+        payload = self.payload()
+        before = self.editor(payload)
+        for value in ('justify;position:fixed', 'middle', [], {}, True, False, None):
+            with self.subTest(value=value):
+                self.assertEqual(self.save(payload, [{'insert': 'text'}, {'insert': '\n', 'attributes': {'align': value}}]).status_code, 400)
+        self.assertEqual(self.save(payload, [{'insert': 'inline\n', 'attributes': {'align': 'right'}}]).status_code, 400)
+        self.assertEqual(self.editor(self.payload()), before)
+
+    def test_paste_policy_is_configurable_and_in_workspace_payload(self):
+        self.assertTrue(self.payload()['editor']['normalize_pasted_font'])
+        self.app.config['EDITOR_NORMALIZE_PASTED_FONT'] = False
+        self.assertFalse(self.payload()['editor']['normalize_pasted_font'])
+
 
 class DeltaRenderingTests(unittest.TestCase):
+    def test_default_fonts_color_and_relative_scripts(self):
+        html, _ = render_delta([{'insert': '2', 'attributes': {'script': 'super', 'size': '12pt'}}, {'insert': '\n'}])
+        self.assertIn('font-family: Times New Roman; font-size: 12pt', html)
+        self.assertIn('color: #000000', html)
+        self.assertIn('font-size: 12pt; vertical-align: super; font-size: smaller', html)
+
+    def test_blank_paragraphs_and_trailing_newlines_preserve_text(self):
+        for text in ('\nstart\n\nend\n', '\n\n', 'a  \n\t\n\n', 'e\u0301\nȘț œ <&>'):
+            ops = []
+            for line in text.split('\n'):
+                if line:
+                    ops.append({'insert': line})
+                ops.append({'insert': '\n', 'attributes': {'align': 'center'}})
+            with self.subTest(text=repr(text)):
+                html, plain = render_delta(ops)
+                self.assertEqual(plain, text)
+                self.assertEqual(visible_text({'content': html}), text)
+                self.assertEqual(''.join(p.text for p in RichHTML(html).parts), text)
+                self.assertEqual(''.join(t for t, _ in parse_runs(html, '#000000')), text)
+
     def test_cell_spacing_wraps_all_lines_without_changing_text_or_inline_sizes(self):
         html, text = render_delta([
             {'insert': 'large', 'attributes': {'size': '18pt'}},
             {'insert': '\nsmall', 'attributes': {'size': '11pt'}},
             {'insert': '\n'},
         ], line_height=1.5)
-        self.assertTrue(html.startswith('<div style="white-space: pre-wrap; line-height: 1.5">'))
+        self.assertIn('line-height: 1.5', html)
         self.assertEqual(html.count('line-height:'), 1)
         self.assertIn('font-size: 18pt', html)
         self.assertIn('font-size: 11pt', html)
