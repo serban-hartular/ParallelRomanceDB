@@ -517,13 +517,20 @@ class LexiconDB(PlainTableMixin):
         raise ValueError(_('Unknown filter field.'))
 
     def entries(self, *, empty_form='No language form'):
+        """Titles in case-insensitive alphabetical order, with stable ID ties.
+
+        Missing titles come last, independently of the translated placeholder.
+        Accents remain significant, as in ordinary Unicode text sorting.
+        """
         result = {}
+        definitions = sorted((item for item in self.column_definitions() if item['title_priority'] is not None),
+                             key=lambda item:(item['title_priority'],item['id']))
         for (number,) in self.connection.execute('SELECT DISTINCT etimon_number FROM row_metadata WHERE trash_id IS NULL ORDER BY etimon_number'):
             rows = self.connection.execute('''SELECT "column", plaintext_content, label, is_etymon FROM cell_records
                 WHERE etimon_number IS ? AND ''' + ACTIVE_CELL_SQL + ' ORDER BY label_number, id', (number,)).fetchall()
             markers = [row for row in rows if row['is_etymon']]
             form, language = empty_form, ''
-            for definition in sorted((item for item in self.column_definitions() if item['title_priority'] is not None), key=lambda item:(item['title_priority'],item['id'])):
+            for definition in definitions:
                 candidate = definition['name']
                 text = next((row['plaintext_content'].strip() for row in markers
                              if row['column'] == candidate and row['plaintext_content'].strip()), '')
@@ -533,9 +540,10 @@ class LexiconDB(PlainTableMixin):
                     language = candidate
                     break
             result[number] = {'number': number, 'form': form, 'language': language}
-        return result
+        return dict(sorted(result.items(), key=lambda item: (
+            not bool(item[1]['language']), item[1]['form'].casefold() if item[1]['language'] else '', item[0])))
 
-    def matching_numbers(self, query, labels=(), columns=(), *, diacritics=False, regex=False, matcher=None):
+    def matching_numbers(self, query, labels=(), columns=(), *, diacritics=False, regex=False, matcher=None, entries=None):
         matcher = matcher or SearchQuery(query,diacritics=diacritics,regex=regex)
         field = 'plaintext_content' if matcher.diacritics else 'nodiacritics_plaintext'
         sql = ' FROM cell_records WHERE ' + ACTIVE_CELL_SQL
@@ -548,10 +556,11 @@ class LexiconDB(PlainTableMixin):
                 sql += f' AND "{name}" IN ({",".join("?" for _ in selected)})'
                 values.extend(selected)
         if not matcher.regex:
-            return tuple(row[0] for row in self.connection.execute('SELECT DISTINCT etimon_number'+sql+' ORDER BY etimon_number',values))
-        with matcher.scanning():
-            numbers={row[0] for row in self.connection.execute('SELECT etimon_number,'+field+sql,values) if matcher.matches(row[1])}
-        return tuple(sorted(numbers))
+            numbers = {row[0] for row in self.connection.execute('SELECT DISTINCT etimon_number'+sql,values)}
+        else:
+            with matcher.scanning():
+                numbers={row[0] for row in self.connection.execute('SELECT etimon_number,'+field+sql,values) if matcher.matches(row[1])}
+        return tuple(number for number in (self.entries() if entries is None else entries) if number in numbers)
 
     def cell(self, key):
         with self._lock:
@@ -843,6 +852,7 @@ class LexiconDB(PlainTableMixin):
                 'cells': self._records(),
                 'row_types': self.row_types(),
                 'etymons': [dict(row) for row in self.connection.execute('SELECT * FROM etymons ORDER BY id')],
+                'etymon_order': list(self.entries()),
                 'trashed_etymons': [row[0] for row in self.connection.execute(
                     "SELECT etimon_number FROM trash WHERE kind='etymon' AND restored_at IS NULL")],
             }

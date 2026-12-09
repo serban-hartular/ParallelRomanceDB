@@ -1,0 +1,12 @@
+Continue Parallel Words in /home/hartular/Lingv/XLDB. Read README.md and HANDOFF.md, especially “Next chat: formatting cleanup — discuss design first (2026-12-07)” and the existing etymon color/font cleanup milestone. Inspect Git status and preserve all current changes, including the completed, uncommitted alphabetical ordering and its untracked tests.
+
+We completed case-insensitive alphabetical etymon ordering for the list, filtered results, navigation, and single/combined Excel exports. All 322 Python tests and six browser groups passed using disposable data. Do not redo this feature.
+
+Now discuss the remaining formatting work with me before implementing it:
+1. Cell editing should support paragraph alignment: left, right, center, and justified if available in the bundled editor.
+2. Clean up inherited Excel formatting and choose consistent font, size and color defaults (red for etymon rows, black otherwise), retaining meaningful linguistic emphasis and scripts.
+3. Make exported XLSX cells readable, addressing wrapping, widths, row heights and clipped/invisible text for etymon and plain tables, including combined exports.
+
+Inspect the existing editor/import/storage/export paths first, then propose a concrete approach and the few decisions we need to make. Distinguish agreed requirements from suggestions: no uniform font size has been approved for this cleanup. Times New Roman was requested for the existing maintenance tool; confirm the broader default. That tool also deliberately uses blue for initial uppercase NEPRELUAT... notices; discuss whether to retain this exception. Explain how browser paragraph alignment will map to Excel's whole-cell alignment, and agree how normalization should affect existing data, future imports, edits and exports.
+
+Preserve text, diacritics, whitespace/line breaks, meaningful formatting, stable IDs, history/Trash, translations, manual acceptance marks, alphabetical ordering, and existing scroll/selection/column-width behavior. Test only with disposable databases/workbooks. Do not normalize real collections, change credentials, deploy, commit or push without a corresponding request. Read DEPLOYMENT.md before deployment work. Leave paste_this.txt and its unrelated TODO intact.

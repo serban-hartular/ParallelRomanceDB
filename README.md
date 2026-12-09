@@ -291,6 +291,122 @@ the results. This is a one-time maintenance tool, not a formatting restriction o
 future edits or imports. It uses the existing project environment and requires no
 Nginx change.
 
+**General formatting cleanup (remote CLI)**
+
+Use the new `normalize_formatting.py` for the agreed, color-preserving cleanup of
+schema-7/8 etymon collections and schema-8 plain collections. The older
+`normalize_etymon_colors.py` deliberately overwrites foreground colors and is a
+different operation; do not substitute it for this cleanup.
+
+Run the new script from the installed project directory, using the same account
+that owns the application data. No app startup or schema migration is performed.
+First make your normal backup, then preview while the website remains available:
+
+```bash
+# Replace the website URL (including its port/path prefix if applicable).
+.venv/bin/python normalize_formatting.py --catalog data/catalog.sqlite3 --all \
+  --report data/formatting-preview.html --base-url https://YOUR-HOST/
+
+# Or choose one collection by exact name/UUID; --collection is repeatable.
+.venv/bin/python normalize_formatting.py --catalog data/catalog.sqlite3 \
+  --collection "Test collection" --report data/formatting-test-preview.html \
+  --base-url https://YOUR-HOST/
+```
+
+Download the HTML report and open it in your browser. It lists all flags first,
+with readable original text, proposed formatting, foreground/background swatches,
+collection/category/row/column, and stable cell/row IDs. Website links open the
+etymon or search the plain table; they do not yet pinpoint a particular cell or
+distinguish duplicate search results automatically. The reported row/category
+and column identify the target. Normal browser navigation may change the current
+search/selection. Row/etymon Trash links require administrator access. The script
+does not upload/publish reports, access the website, or require its credentials.
+Reports are created owner-only and never overwrite an existing file.
+
+After reviewing, close/cancel editors, stop the application service, and take a
+fresh backup if browser edits occurred after the earlier backup. On the remote
+installation described in DEPLOYMENT.md, the service is `parallel-words.service`.
+Apply with a **new report filename**, then restart the service and reload browsers:
+
+```bash
+.venv/bin/python normalize_formatting.py --catalog data/catalog.sqlite3 --all \
+  --apply --editor-name "Local administrator" \
+  --report data/formatting-applied.html --base-url https://YOUR-HOST/
+```
+
+The script also creates a timestamped, owner-only `.formatting-backup-*.sqlite3`
+backup before changing each database, including committed WAL data.
+`--backup-dir PATH` chooses another backup directory. `--all` excludes Collections
+Trash; an explicit database path can target one retained there, but its website
+view is unavailable until restored. Deleted rows inside a selected collection
+are included, so recovery keeps their cleaned formatting. Missing/unsupported
+databases and active cell editors block apply. Preview is allowed with editors
+open; apply recomputes from current data under a write transaction. All selected
+collections are validated before the first write, but commits are per database:
+a later failure does not undo earlier successful collections. Retain the printed
+backups. Repeating an unchanged cleanup performs no writes or new backups.
+
+The cleanup:
+
+- Sets existing content to **Times New Roman, 12 pt**, removes stored line-spacing
+  overrides, and lets the browser inherit its current 1.6 line spacing. Scripts
+  retain their superscript/subscript position and relative smaller size. Preserves
+  bold, italic, underline variants, strikethrough, and exact foreground colors
+  (including existing blue notices); color spellings are canonicalized to hex.
+- Sets whole-cell/row fills to each saved category default, or white in plain
+  tables, preserving inline text highlights. Normalizes stored rich plain-table
+  heading HTML without changing exact heading names/whitespace, IDs or order.
+- Removes ordinary spaces at cell/line edges; internal runs of **20 or more**
+  ordinary spaces become one newline, even across rich-text runs. Runs of **8–19**
+  spaces are retained and flagged for review. Existing line breaks, blank lines,
+  tabs, nonbreaking spaces, diacritics and all other characters survive. Search
+  text is updated consistently with the cleaned content.
+- Removes inherited font/size/spacing/layout clutter and redundant spans while
+  retaining meaningful formatting/reset boundaries. Unsupported markup/colors/CSS
+  and mixed paragraph alignment are flagged and the cell is left unchanged,
+  rather than silently losing information.
+- Flags matching foreground/background colors, contrast ratios below 3 against
+  the resulting background, ambiguous spacing, and potentially oversized export
+  cells. It does **not** silently recolor flagged content. Text beginning with `=`
+  is retained and flagged; rendering it blank belongs to the later exporter work.
+
+Cell changes increment revisions and receive attributed before/after `save_cell`
+history; row-background and plain-heading changes use `normalize_formatting`
+history events. Affected row generations/content versions advance to reject stale
+drafts. Existing history, Trash/deletion snapshots, identities, names/order,
+translations, browser preferences/layout storage, original workbooks and
+credentials are retained. The stored etymon template's selected-sheet base fonts
+and fills are patched for the **current browser's empty-cell backgrounds**; its
+formulas/references, rich strings, unrelated sheets and other ZIP parts remain.
+
+This command does not change future editing/import defaults, add paragraph
+alignment controls, or replace the exporter. Until those separate changes land,
+the existing exporter still follows its old template and sizing behavior; it
+cannot reproduce inline text highlights. The agreed fresh SQLite-only export,
+left cell alignment, formula-looking blank output and wrapping/sizing policy
+remain subsequent work.
+
+**Inspect cleanup differences in History**
+
+Admin → History → an event now compares saved before/after content. Changed text
+is red; additions are underlined and removals are struck through. Changed spaces
+appear as `·`, tabs as `⇥`, and line breaks as `↵`; runs longer than eight whitespace
+characters show a count (for example `⟦448 × ·⟧`). Unchanged text retains its normal
+appearance. The comparison reads saved HTML as text, so leading/trailing spaces
+trimmed from older search-text snapshots are still visible as removals.
+
+Expand **Formatting (HTML as text)** to see changes to font/style markup, or
+**Snapshot details** for metadata changes such as cell backgrounds. The original
+JSON remains available under **Original snapshot (JSON)** for exact inspection or
+copying; visual whitespace markers are only part of the diff view. Formatting-only
+edits are identified explicitly. Cleanup metadata events have a **Formatting
+cleanup** action/filter. Added/deleted/recovered cells are paired by their stable
+identities; unsaved/cancelled editing sessions are not shown as saved deletions.
+All saved markup stays escaped. These are read-only views: existing records,
+snapshots, attribution and contents are not rewritten. English/Romanian and
+JavaScript-disabled administration are supported. Install the changed app files
+before using this view remotely; no remote update is performed automatically.
+
 **Serving and single-database tools**
 
 Local access is the default. Use `--public --port 8080` to bind all IPv4
@@ -552,9 +668,17 @@ cancel an open editor first. Browsing and downloads remain public, and a plain
 HTML selection page works without JavaScript.
 
 With **one collection**, exports contain **the entire original workbook, with
-that collection's sheet updated**, regardless of the current search. An unedited
-etymon single-collection export retains the exact original workbook bytes. Plain
+that collection's sheet updated**, regardless of the current search. Etymon
+sections are exported in case-insensitive alphabetical order, including in
+combined exports. Each section retains its internal row order, blank/label-only
+rows, and formatting; workbook references follow moved cells. An unedited
+etymon single-collection export retains the exact original workbook bytes when
+its sections are already in alphabetical order. Plain
 exports rebuild the selected worksheet as text as described above.
+
+Merged cells and array formulas must remain within sections that can move
+together. If alphabetizing would split one of these structures, export reports
+the problem instead of creating a damaged workbook.
 
 With **multiple collections**, export creates one `.xlsx` containing exactly one
 worksheet per selected collection, in catalog order. Worksheet tabs use collection
@@ -911,6 +1035,12 @@ standard HTML table remains available if the interactive grid cannot load.
 Result titles use the first line of the etymon entry, before grammatical notes,
 following the database's `title_priority` order: initially French, then Romanian,
 Italian, Spanish, Portuguese, and Catalan.
+The etymon list, filtered results, and previous/next navigation sort by these
+titles alphabetically, ignoring case with Unicode case folding. Accents remain
+significant. Equal titles retain their permanent ID order, and entries without
+a title come last. Headword edits, additions, and recovery update the ordering;
+existing IDs and each etymon's internal row order stay unchanged. Plain tables
+retain their separate stored/view sorting behavior.
 The table retains the HTML text formatting produced by `excel_to_dataframe`.
 
 The app uses Flask, Waitress, pandas, and openpyxl >= 3.1 from the virtual environment.
@@ -955,6 +1085,7 @@ node tests/test_cell_editor_browser.js
 node tests/test_collections_browser.js
 node tests/test_authentication_browser.js
 node tests/test_edit_sessions_browser.js
+node tests/test_history_diff_browser.js
 node tests/test_localization_browser.js
 node tests/test_collection_names_browser.js
 ```

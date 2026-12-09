@@ -6,6 +6,7 @@ import json
 
 
 ACTIONS = {
+    'normalize_formatting':'Formatting cleanup',
     'append_column':'Column appended','rename_column':'Column renamed',
     'reorder_column':'Columns reordered','delete_column':'Column permanently deleted',
     'save_cell':'Cell edit', 'add_row':'Row added', 'add_etymon':'Etymon added',

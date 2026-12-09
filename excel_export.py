@@ -129,12 +129,23 @@ def _worksheet_part(archive, title):
 
 
 def workbook_bytes(store, *, snapshot=None):
+    """Export saved edits with complete etymon sections in alphabetical order."""
+    snapshot = snapshot if snapshot is not None else store.export_snapshot()
+    payload = _edited_workbook_bytes(snapshot)
+    if snapshot['dataset'].get('collection_type') == 'plain':
+        return payload
+    from excel_rows import sort_workbook_etymons
+    with ZipFile(BytesIO(payload)) as archive:
+        part = _worksheet_part(archive, snapshot['dataset']['sheet_name'])
+    return sort_workbook_etymons(payload, snapshot, part)
+
+
+def _edited_workbook_bytes(snapshot):
     """Return the complete imported workbook with a consistent snapshot of edits.
 
     Only modified worksheet cells/row heights are patched. Unchanged workbook
     ZIP members (including other sheets, drawings and macros) remain intact.
     """
-    snapshot = snapshot if snapshot is not None else store.export_snapshot()
     if snapshot['dataset'].get('collection_type') == 'plain':
         from plain_table import plain_workbook_bytes
         return plain_workbook_bytes(snapshot)
@@ -292,14 +303,23 @@ def combined_workbook_bytes(collections):
         snapshot = store.export_snapshot()
         sources.append({'title':title,'sheet':snapshot['dataset']['sheet_name'],
             'identity':sha256(snapshot['dataset']['workbook']).hexdigest(),
-            'payload':workbook_bytes(store,snapshot=snapshot)})
+            'snapshot':snapshot,'payload':_edited_workbook_bytes(snapshot)})
     merger = PackageMerger()
     for index,source in enumerate(sources,1):
         names = {other['sheet'].casefold():other['title'] for other in sources if other['identity']==source['identity']}
         names[source['sheet'].casefold()] = source['title']
         with ZipFile(BytesIO(source['payload'])) as archive:
             merger.add(archive,_worksheet_part(archive,source['sheet']),source['title'],source['sheet'],names,index)
-    return merger.finish()
+    payload = merger.finish()
+    # Sort after merging so references between selected collection sheets
+    # follow each section's new position too.
+    from excel_rows import sort_workbook_etymons
+    for source in sources:
+        if source['snapshot']['dataset'].get('collection_type') != 'plain':
+            with ZipFile(BytesIO(payload)) as archive:
+                part = _worksheet_part(archive, source['title'])
+            payload = sort_workbook_etymons(payload, source['snapshot'], part, title=source['title'])
+    return payload
 
 
 def export_collections_timestamped(collections, directory, *, now=None):

@@ -21,7 +21,7 @@ from waitress import create_server
 root=Path(sys.argv[1]);book=Workbook();sheet=book.active
 sheet.append(['Label','LIMBA FRANCEZĂ','LIMBA ROMÂNĂ'])
 for n in range(1,71):
- name={1:'ASPIC',8:'SOUFFLE',42:'GELEE'}.get(n,f'Term {n:02}')
+ name={1:'ASPIC',8:'SOUFFLE',42:'GELEE'}.get(n,f'{"Exemple" if n<42 else "Term"} {n:02}')
  sheet.append(['ETIMON/',name,f'corespondent {n}'])
  sheet.append(['SENSURI DE BAZĂ',f'shared search sample {n}',f'definition {n}'])
 book.save(root/'fixture.xlsx');book.close()
@@ -94,6 +94,9 @@ async function main() {
     context.setDefaultTimeout(25000);
     const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto(url);await selection(page,1,'ASPIC');
+    const names=await page.locator('.etimon-link .result-text strong').allTextContents();
+    assert.equal(names.length,70);
+    assert.deepEqual(names,[...names].sort((a,b)=>a.toLowerCase()<b.toLowerCase()?-1:a.toLowerCase()>b.toLowerCase()?1:0));
     const before=await positionAt(page,42);assert.ok(before>800);
     await link(page,42).click();await selection(page,42,'GELEE');await expectTop(page,before);
     await visibleSelection(page,42);
@@ -102,7 +105,7 @@ async function main() {
     assert.equal(await link(page,42).locator('.result-arrow').evaluate(el=>getComputedStyle(el).opacity),'1');
     console.log('ok - Selecting GELEE preserves the list offset; only GELEE is marked selected and has a visible arrow');
 
-    for (const [selector,n,name] of [['.next-etymon',43,'Term 43'],['.previous-etymon',42,'GELEE']]) {
+    for (const [selector,n,name] of [['.next-etymon',8,'SOUFFLE'],['.previous-etymon',42,'GELEE']]) {
       await page.locator(selector).focus();await page.keyboard.press('Enter');
       await selection(page,n,name);await expectTop(page,before);
     }
@@ -145,6 +148,7 @@ store.save_cell(key,store.cell(key)['revision'],[{'insert':'GELEE updated by pee
     // Navigation along the main next link eventually leaves the current
     // list viewport: reveal the new selection with the smallest necessary scroll.
     await page.locator('[data-toggle-results]').click();
+    await page.locator('.next-etymon').click();await selection(page,8,'SOUFFLE');
     for(let n=43;n<=57;n++) {
       await page.locator('.next-etymon').click();await selection(page,n,`Term ${n}`);
     }

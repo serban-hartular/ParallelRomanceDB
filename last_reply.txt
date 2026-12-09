@@ -1,0 +1,41 @@
+Your plan is sound, with one important adjustment: stop the server before copying the databases so the backup is consistent. Close or cancel open cell editors first; stopping the server alone does not immediately clear their editing locks.
+Also, make sure your commit includes the new, currently untracked files—particularly normalize_formatting.py, history_diff.py, and their tests. git commit -a would omit them.
+I found no recorded dedicated backup directory. The commands below create a dated directory under /var/backups/parallel-words. They use the documented remote installation at /opt/ParallelRomanceDB, running as xldb.
+1. After pulling the changes, generate a preview. This does not change any databases; the website can remain running.
+cd /opt/ParallelRomanceDB
+
+cleanup_stamp=$(date +%Y%m%d-%H%M%S)
+cleanup_dir="/var/backups/parallel-words/$cleanup_stamp"
+
+sudo install -d -o xldb -g xldb -m 0700 "$cleanup_dir"
+
+sudo -u xldb .venv/bin/python normalize_formatting.py \
+  --catalog data/catalog.sqlite3 --all --dry-run \
+  --report "$cleanup_dir/preview.html" \
+  --base-url https://capibara.hopto.org:8080/
+Copy preview.html to your computer using SSH/SFTP and open it in your browser. Its links open the corresponding data on the website. Reports remain private files; they are not published by the app.
+2. After reviewing the preview, close/cancel editors, stop the server, and back up. Keep using the same terminal so $cleanup_dir remains defined.
+sudo systemctl stop parallel-words.service
+sudo systemctl is-active parallel-words.service
+The second command should print inactive. Then:
+sudo cp -a /opt/ParallelRomanceDB/data "$cleanup_dir/data"
+sudo ls -ld "$cleanup_dir/data"
+This copies the complete data directory, including the catalog, access database, collections, retained Trash databases, and any SQLite companion files. Do not proceed if the backup command reports an error.
+3. Apply the cleanup. Use the new script, not normalize_etymon_colors.py, which deliberately changes foreground colors.
+sudo -u xldb .venv/bin/python normalize_formatting.py \
+  --catalog data/catalog.sqlite3 --all --apply \
+  --editor-name "Formatting cleanup" \
+  --backup-dir "$cleanup_dir/automatic" \
+  --report "$cleanup_dir/applied.html" \
+  --base-url https://capibara.hopto.org:8080/
+The script also creates a separate backup before changing each collection.
+4. After successful completion, restart and inspect.
+sudo systemctl start parallel-words.service
+sudo systemctl status parallel-words.service --no-pager
+Reload your browser, check representative cells, and inspect Admin → History using the editor name Formatting cleanup. Download applied.html for the final flags.
+A few practical limits:
+- --all excludes whole collections in Collections Trash; deleted rows inside selected collections are included.
+- Some flagged cells are deliberately left unchanged. Poor-contrast foreground colors are reported, not automatically replaced.
+- Changes commit separately for each database. If apply fails, retain all backups and its output; earlier collections may already have completed.
+- The exporter and future editing defaults remain unchanged until the next phase.
+I have not committed, pushed, or changed anything remotely.

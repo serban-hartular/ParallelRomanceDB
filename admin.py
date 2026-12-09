@@ -471,7 +471,9 @@ def create_admin_blueprint(app, access, catalog, single_store):
             record = data.history_detail(store,event_id)
         except KeyError:
             abort(404,description=_('No history event with that ID exists in this collection.'))
-        return render_template('admin/event.html',section='history',event=record)
+        from history_diff import comparison
+        difference = comparison(record['before'],record['after']) if record['status']=='saved' else None
+        return render_template('admin/event.html',section='history',event=record,difference=difference)
 
     @blueprint.get('/collections/<collection_id>/editors')
     def editors(collection_id):

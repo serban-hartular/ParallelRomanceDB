@@ -62,7 +62,7 @@ class FlaskAppTests(unittest.TestCase):
         response = self.client.get('/')
         self.assertEqual(response.status_code, 200)
         page = Page(response)
-        self.assertEqual(page.matches, [1, 2, 3, 4])
+        self.assertEqual(page.matches, [1, 4, 3, 2])
         self.assertEqual(page.selected, 1)
         self.assertEqual(page.filters, {'column': [], 'label': []})
         self.assertEqual(page.payload['criteria'], {'query': '', 'column': [], 'label': [], 'diacritics':False, 'regex':False})
@@ -77,7 +77,7 @@ class FlaskAppTests(unittest.TestCase):
             stylesheet.close()
 
         clicked = Page(self.client.get('/?etimon=2'))
-        self.assertEqual(clicked.matches, [1, 2, 3, 4])
+        self.assertEqual(clicked.matches, [1, 4, 3, 2])
         self.assertEqual(clicked.selected, 2)
         self.assertEqual(Page(self.client.get('/')).selected, 2)
 
@@ -111,7 +111,7 @@ class FlaskAppTests(unittest.TestCase):
         self.assertEqual(Page(response).matches, [2])
         self.assertEqual(Page(response).selected, 2)
         other_browser = self.app.test_client()
-        self.assertEqual(Page(other_browser.get('/')).matches, [1, 2, 3, 4])
+        self.assertEqual(Page(other_browser.get('/')).matches, [1, 4, 3, 2])
         self.assertEqual(Page(self.client.get('/')).matches, [2])
 
     def test_unaccented_search_retains_accents_in_display(self):
@@ -137,7 +137,7 @@ class FlaskAppTests(unittest.TestCase):
         self.assertIn('No etimons match this search.', response.get_data(as_text=True))
         self.assertIsNone(Page(self.client.get('/?etimon=2')).selected)
         reset = Page(self.client.get('/?reset=1'))
-        self.assertEqual(reset.matches, [1, 2, 3, 4])
+        self.assertEqual(reset.matches, [1, 4, 3, 2])
         self.assertEqual(reset.selected, 1)
         self.assertEqual(reset.query, '')
 
@@ -351,7 +351,7 @@ class FlaskAppTests(unittest.TestCase):
         self.assertIsNone(empty.payload['etimon'])
         self.assertEqual(empty.payload['rows'], [])
         reset = Page(self.client.get('/?reset=1', headers=headers))
-        self.assertEqual(reset.matches, [1, 2, 3, 4])
+        self.assertEqual(reset.matches, [1, 4, 3, 2])
         self.assertEqual(reset.payload['criteria'], {'query': '', 'column': [], 'label': [], 'diacritics':False, 'regex':False})
         for name in ('app.js', 'scrollbars.js', 'vendor/htmx.min.js', 'vendor/tabulator.min.js', 'vendor/tabulator.min.css'):
             asset = self.client.get(f'/static/{name}')

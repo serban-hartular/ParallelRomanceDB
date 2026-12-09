@@ -2594,5 +2594,57 @@
   "The worksheet layout is valid for the selected table type. No collection has been created yet.": {
     "en": "The worksheet layout is valid for the selected table type. No collection has been created yet.",
     "ro": "Structura foii de calcul este validă pentru tipul de tabel selectat. Nu a fost creată încă nicio colecție."
+  },
+  "This worksheet has merged cells or array formulas spanning etymon sections that cannot move together. Separate those sections before exporting alphabetically.": {
+    "en": "This worksheet has merged cells or array formulas spanning etymon sections that cannot move together. Separate those sections before exporting alphabetically.",
+    "ro": "Foaia de calcul conține celule îmbinate sau formule matriceale care se întind peste secțiuni de etimoane ce nu pot fi mutate împreună. Separați aceste secțiuni înainte de exportul în ordine alfabetică."
+  },
+  "Formatting cleanup": {
+    "en": "Formatting cleanup",
+    "ro": "Curățarea formatării"
+  },
+  "Changes are red: additions are underlined; removals are struck through. Changed spaces use ·, tabs ⇥, and line breaks ↵. Long whitespace runs show their count.": {
+    "en": "Changes are red: additions are underlined; removals are struck through. Changed spaces use ·, tabs ⇥, and line breaks ↵. Long whitespace runs show their count.",
+    "ro": "Modificările sunt roșii: adăugirile sunt subliniate, iar eliminările sunt tăiate. Spațiile modificate sunt marcate cu ·, tabulările cu ⇥, iar sfârșiturile de linie cu ↵. Pentru secvențele lungi de spații se afișează numărul acestora."
+  },
+  "Formatting changed; text is unchanged.": {
+    "en": "Formatting changed; text is unchanged.",
+    "ro": "Formatarea s-a schimbat; textul a rămas neschimbat."
+  },
+  "No cell on this side of the change.": {
+    "en": "No cell on this side of the change.",
+    "ro": "Nu există o celulă în această parte a modificării."
+  },
+  "Spaces: {count}": {
+    "en": "Spaces: {count}",
+    "ro": "Spații: {count}"
+  },
+  "Tabs: {count}": {
+    "en": "Tabs: {count}",
+    "ro": "Tabulări: {count}"
+  },
+  "Carriage returns: {count}": {
+    "en": "Carriage returns: {count}",
+    "ro": "Retururi de car: {count}"
+  },
+  "Line breaks: {count}": {
+    "en": "Line breaks: {count}",
+    "ro": "Sfârșituri de linie: {count}"
+  },
+  "Nonbreaking spaces: {count}": {
+    "en": "Nonbreaking spaces: {count}",
+    "ro": "Spații inseparabile: {count}"
+  },
+  "Narrow nonbreaking spaces: {count}": {
+    "en": "Narrow nonbreaking spaces: {count}",
+    "ro": "Spații inseparabile înguste: {count}"
+  },
+  "Whitespace U+{code}: {count}": {
+    "en": "Whitespace U+{code}: {count}",
+    "ro": "Spații albe U+{code}: {count}"
+  },
+  "Original snapshot (JSON)": {
+    "en": "Original snapshot (JSON)",
+    "ro": "Instantaneul original (JSON)"
   }
 }

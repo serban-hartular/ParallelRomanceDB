@@ -1,6 +1,9 @@
 # XLDB development handoff
 
-Updated 2026-12-02: etymon list scroll/selection persistence fixed. Column-width
+Updated 2026-12-07: read-only history diffs added for cleanup review;
+color-preserving formatting-cleanup CLI built (milestones below);
+case-insensitive alphabetical etymon browsing/export implemented.
+Etymon list scroll/selection persistence remains fixed. Column-width
 persistence, import layout validation and renaming in Collections Trash remain implemented.
 Schema-8 plain/etymon collections remain supported.
 User acceptance testing of existing features remains incomplete.
@@ -16,7 +19,9 @@ pending**, including all administrator tasks T60–T80, language tasks T85–T90
 collection-name tasks T91–T93, search-mode tasks T94–T98, plain-table tasks T99–T106, and import-correction tasks T107–T108. Agent-run automated tests and screenshot reviews do not
 complete user acceptance tasks.
 
-The latest disposable full Python verification passed 315 tests. Final focused
+The latest history-diff disposable full Python verification passed 352 tests;
+its focused admin/localization/cleanup/diff suite passed 67 tests. Alphabetical
+ordering previously passed six Chromium browser groups (details below). Earlier focused
 checks and browser groups are recorded in the plain-table milestone below.
 The earlier scrolling feature passed 44 focused tests and 16 browser groups.
 Scrollbar and JavaScript syntax checks also passed. Browser verification details
@@ -36,6 +41,263 @@ user's translations, `paste_this.txt`, and all existing manual acceptance marks.
 Only `paste_this.txt` was untracked at the start of this implementation. No real
 collections, source workbooks, credentials, remote deployment, commit, or push
 were changed by this work.
+
+**History differences for cleanup review (2026-12-07)**
+
+- The user requested visible before/after differences before remote cleanup.
+  New `history_diff.py` and the admin event view show changes in red: added text
+  is underlined, removed text struck through. Changed spaces/tabs/newlines use
+  visible markers; runs longer than eight show an exact count instead of hundreds
+  of dots. NBSP/narrow NBSP and other Unicode whitespace have named tooltips.
+- Comparisons extract text from saved HTML, retaining outer whitespace that old
+  search snapshots trimmed. Saved markup is parsed only to recover text, then
+  escaped for rendering; it is never executed/applied. Grapheme-aware fine diffs
+  keep combining diacritics together. Token/block fallbacks bound matching work on
+  large/repetitive snapshots without dropping any content. Cells pair by stable
+  row/column IDs or legacy identity, not snapshot position.
+- Formatting HTML, line spacing and snapshot metadata also get red differences;
+  formatting-only edits are identified. Original JSON remains separately
+  available for exact inspection/copying. The script's `normalize_formatting`
+  metadata action now has a translated “Formatting cleanup” label/filter.
+  Cancelled/active/unchanged sessions retain their old lifecycle notices and do
+  not masquerade as saved additions/deletions.
+- Added English/Romanian messages without replacing existing translations.
+  Updated admin Python helpers, event template and CSS only; no database/schema,
+  history/snapshot rewrites, credentials, data normalization or deployment.
+  Existing editor/export behavior, ordering, layouts and manual marks remain.
+- Verification: 11 new unit/HTTP tests and the focused 67-test admin/localization/
+  cleanup/diff run passed on disposable data. Six Chromium groups at 1440px/390px
+  passed without JavaScript, checking actual red/underline/strike styles,
+  whitespace counts, formatting and metadata details, cleanup filter, and
+  Romanian labels. Screenshots: `/tmp/xldb-history-diff-1440.png` and
+  `/tmp/xldb-history-diff-390.png`. Browser syntax and `git diff --check` passed.
+  Full regression verification passed all 352 Python tests in disposable source
+  snapshot `/tmp/xldb-history-diff-full-1hnlg7cp`, with the historical workbook
+  fixture restored only there. No real collections or original workbooks were
+  used for tests; all pre-existing translation values and manual marks remain.
+
+**Next chat: formatting cleanup — discuss design first (2026-12-07)**
+
+The original discussion handoff below is historical. Subsequent decisions and
+the implemented cleanup script are recorded in the following milestone;
+Times New Roman 12 pt and the whitespace/background policy are now agreed.
+
+**Formatting-cleanup CLI (2026-12-07)**
+
+- The user authorized building the cleanup script only at this stage. New
+  `normalize_formatting.py` supports schema-7/8 etymon and schema-8 plain
+  collections without migrations. Default preview is read-only and allowed while
+  browsing; explicit apply requires closing editors/stopping the service, refuses
+  live leases, takes an additional owner-only SQLite backup including WAL, and
+  commits atomically per DB. Select explicit DB paths or catalog names/UUIDs/all
+  active collections. Collections Trash is excluded from catalog selection;
+  retained deleted rows inside selected DBs are included. No real data was
+  normalized, deployed, committed or pushed by development.
+- Agreed existing-data baseline: Times New Roman **12 pt**; remove per-cell line
+  spacing overrides and inherit browser 1.6. Preserve bold/italic/underline
+  variants/strike/script and foreground colors, including existing blue warnings.
+  Scripts keep relative smaller size. Existing colors are not forced to red/black;
+  those are the separately agreed defaults for future unformatted content.
+  The old etymon color tool remains unchanged and is a different operation.
+- Uniform cell backgrounds use saved row-type defaults (white for plain tables),
+  preserving inline text highlights. Exact heading names, column/row/etymon IDs,
+  order, old history and Trash snapshots stay intact. Plain rich heading HTML is
+  normalized too. The current browser still reads some empty-cell fills from the
+  template, so the script patches selected-sheet base font/fill styles only,
+  cloning shared styles and retaining source colors, formulas/references, rich
+  strings, other sheets and unrelated ZIP parts. This does not implement the
+  future exporter or remove old template references.
+- Whitespace: trim ordinary spaces at cell/line edges, replace internal runs of
+  20+ ordinary spaces with one newline across rich-run boundaries; retain and flag
+  8–19-space runs. Preserve existing line breaks/blank lines/tabs/nonbreaking
+  spaces/diacritics. Unsupported markup/styles/colors and mixed paragraph
+  alignment are flagged and retained unchanged instead of losing information.
+- HTML reports (`--report NEW.html --base-url https://HOST/`) are owner-only,
+  exclusively created, escaped/allowlisted, local artifacts (no server upload).
+  Flag entries give readable text, before/proposed samples, color pairs, exact
+  collection/category/row/column and stable IDs. Links use existing routes to open
+  an etymon or search a plain table; no exact-cell locator UI was implemented.
+  Normal browser navigation can update search/selection. Trash links require
+  admin access; removed whole collections must first be restored to browse.
+- Matching colors, low contrast (<3), ambiguous spaces and oversized content are
+  flagged without automatic recoloring. A visible value beginning with `=` is
+  flagged and retained in SQLite/history; blank export output is future work.
+  Cell changes get `save_cell` before/after history; metadata changes use
+  `normalize_formatting` events. Revisions/generations/content versions advance;
+  unchanged reruns do not write or back up. All targets are previewed/validated
+  before applying, but there is no cross-DB atomic transaction.
+- Later agreed work, **not implemented in this script**: future content defaults
+  (TNR12, red marker/black others, category/white fills, normal character spacing,
+  browser 1.6); paragraph alignment controls including justification; new single/
+  combined exports built exclusively from saved SQLite content/formatting,
+  ignoring the old template, left/top aligned, bounded widths, multiline wrapping
+  and calculated heights. User accepted the wrapping recommendation. Export cells
+  whose trimmed visible text begins `=` should be empty, without evaluating it or
+  deleting the stored text. Alphabetical ordering remains completed and intact.
+- Local read-only audit (remote data may differ): eight active collections, 2,192
+  cells; 556 internal 8+-space runs in 429 cells. The 448 spaces in both
+  GASTRONOMIE collections separate definition/translation (etymon 3, basic #7,
+  Spanish, cell ID 89, original E17). No cell formulas/internal hyperlinks found;
+  references occur in old filter/conditional-formatting metadata. ȘARLOTĂ and
+  CHARLOTTE foreground/background matches were fixed remotely by the user; the
+  script must detect actual remote values rather than hardcode those cells.
+- Usage and remote preview/backup/stop/apply/restart workflow are documented in
+  README's “General formatting cleanup (remote CLI)”. Verification: 340 Python
+  tests passed in disposable source snapshot `/tmp/xldb-formatting-full-igdkev2h`,
+  with the historical fixture restored only there. After the final conservative
+  decoration validation and stale-draft/Trash-restore coverage, all 19 cleanup
+  tests passed. The earlier focused cleanup/old maintenance/ordering/plain/export
+  run passed 62 tests. Two Chromium groups at 1280px and 390px passed report
+  rendering, no-script-injection, computed TNR12, whitespace previews and actual
+  etymon/plain website links using generated databases and a temporary loopback
+  server. Report artifacts are in `/tmp/xldb-formatting-browser-HTnPwk`.
+  `git diff --check` passed. Manual acceptance marks remain unchanged. Preserve
+  `paste_this.txt`, the prior alphabetical changes and untracked
+  `tests/test_etymon_order.py`.
+
+Current request: prepare a handoff for a new chat. No formatting cleanup or data
+normalization is authorized by this handoff. The user explicitly separated the
+alphabetical-order implementation from the remaining formatting discussion.
+`formatting_cleanup_next_chat.txt` contains a ready-to-paste starting prompt.
+Keep `paste_this.txt` intact; it contains an older prompt and an unrelated TODO.
+
+The user's remaining requests, in their own terms:
+
+> Cell edits to allow paragraph alignment (left, right, center, justified if the
+> latter comes out of package).
+>
+> Making sure the exported excels look good -- the cells can be distorted, the
+> text sometimes can't be seen.
+>
+> I think 2 and 3 should be part of a general cleanup of the existing formatting.
+> The original data was imported from excel, and I asked that the formatting be
+> preserved as much as possible. I think we should clean it up, set some reasonable
+> defaults for font type, size and color (red for etymons, black otherwise) and
+> remove what isn't necessary otherwise. This will probably help the exported
+> xlsx look reasonable as well. What do you think?
+
+Decisions to discuss before implementing:
+
+- Confirm the content font and size, and distinguish content defaults from the
+  site's navigation/control typography. Times New Roman was explicitly requested
+  for the existing maintenance tool (see its milestone below). A uniform size
+  for the broader cleanup has not been agreed. Do not treat any suggested size
+  as approved.
+- The requested color baseline is red for etymon-marker rows and black elsewhere.
+  Existing cleanup has a deliberate blue `NEPRELUAT...` prefix exception; confirm
+  whether it should remain. Distinguish defaults for new unformatted text from
+  overwriting deliberate user formatting. Keep category backgrounds unless a
+  change is agreed.
+- Decide which formatting has linguistic meaning and must survive (e.g. italics,
+  bold, underline, superscript/subscript), versus imported font/size/color/layout
+  artifacts to remove. Preserve text, diacritics, whitespace and paragraph/line
+  breaks; do not silently flatten content to plain text.
+- Clarify paragraph alignment versus whole-cell alignment. The editor uses Quill,
+  but its allowed formats and server renderer currently accept inline formats
+  only. Inspect the bundled package's alignment support, including justification.
+  Browser paragraph alignment can vary within a cell; XLSX horizontal alignment
+  is a cell property. Agree how this difference should export.
+- Decide how cleanup applies to existing collections, future imports, newly typed
+  content, and exports. Consider an explicit preview/apply normalization tool
+  alongside consistent defaults. Do not silently normalize existing databases on
+  startup or apply a maintenance tool to real data without instructions.
+- Improve exported readability through an agreed policy for wrapping, top/other
+  vertical alignment, column widths and row heights. Investigate stale fixed
+  heights, narrow/wide columns, font metrics and hidden/clipped text using
+  generated examples. Excel has row-height limits and does not support mixed
+  paragraph alignment or CSS line-height like the browser; describe practical
+  limits rather than promise every long cell can fit automatically. Keep browser
+  view widths distinct from persistent export layout unless explicitly agreed.
+
+Relevant implementation and existing behavior:
+
+- `static/cell_editor.js`: Quill setup/format allowlist, clipboard import,
+  typography controls and saving. `cell_editing.py`: Delta validation, safe HTML
+  rendering and `ETYMON_TEXT_COLOR = '#FF0000'`. Paragraph/block alignment is not
+  supported end-to-end yet; adding toolbar buttons alone is insufficient.
+- `static/style.css`: grid/editor content defaults and layout. Inspect its actual
+  selectors before choosing shared font/size/color constants.
+- `excel_export.py`: etymon rich-text conversion, explicit resets of inherited
+  run styles, and surgical template patching. Bare exported runs currently use
+  Segoe UI 9 pt / `#253B35`, while etymon rendering supplies red. Imported font
+  styles remain explicit; avoid assuming the old defaults are already uniform.
+- `plain_table.py`: separate rebuilt text-sheet export, wrapping and multiline
+  sizing. Plain and etymon exports need separate coverage; plain tables do not
+  have etymon-marker rows or category backgrounds.
+- `extract_sheet.py` / `lexicon_db.py`: import, stored HTML, line-height metadata,
+  revisions/history and consistent export snapshots. Follow existing edit leases,
+  generation/version checks and audit behavior if normalization writes content.
+- `normalize_etymon_colors.py`: existing opt-in, idempotent etymon-only cleanup
+  with read-only preview, backup/apply, history and template synchronization.
+  It normalizes Times New Roman and colors/backgrounds, preserving existing sizes
+  and inline emphasis. Its blue prefix exception and safety behavior are detailed
+  below; it is not an ongoing formatting rule for editing/imports. The handoff
+  does not establish whether the user has since applied it to real collections.
+- Preserve rich text, formulas, comments, unrelated sheets/ZIP parts and combined
+  export relationships where supported. Alphabetical export now moves complete
+  sections, adjusts references and rejects merges/arrays that cannot move intact.
+  Retain this completed feature, stable IDs, internal row order, sidebar selection/
+  scrolling and column-width persistence. The no-op exact-byte export contract
+  must be reconsidered explicitly if cleanup intentionally changes old templates.
+
+Workspace/testing constraints for the next chat:
+
+- Inspect Git status first. Alphabetical ordering and its docs/tests are still
+  uncommitted, with `tests/test_etymon_order.py` untracked; preserve them. They are
+  completed work, not an unfinished feature to replace. This handoff adds only
+  documentation and a prompt file.
+- Baseline: all 322 Python tests and six results-list Chromium groups passed on
+  disposable data. New formatting work should cover browser display/edit/save/
+  reopen and single/combined XLSX round trips for both collection types, including
+  multiline/long text, rich emphasis/scripts, selected defaults and alignment.
+  Automated openpyxl/XML checks do not replace a real Excel visual review.
+- Test only disposable databases/workbooks. Legacy suite setup requires restoring
+  `e3112e5:db/example.xlsx` into a temporary source snapshot because the fixture is
+  absent here. Never restore it over a working/user workbook.
+- The latest browser run used `NODE_PATH=/home/hartular/Educational/ActionModel/node_modules`
+  and `PLAYWRIGHT_BROWSERS_PATH=/tmp/xldb-order-browsers` (Playwright Chromium
+  headless shell build 1194). These paths are environment-specific and may need
+  rediscovery in the new chat.
+- Preserve all existing translations and manual acceptance marks. Automated tests
+  do not check off user acceptance tasks. Do not change real data, credentials,
+  remote deployment, or commit/push as part of this discussion. Read
+  `DEPLOYMENT.md` before any separately requested deployment work.
+
+**Alphabetical etymon browsing/export (2026-12-07)**
+
+- The user authorized alphabetical ordering only. Paragraph alignment and
+  formatting/default-font/export-layout cleanup remain deferred for discussion.
+- `LexiconDB.entries()` sorts displayed headwords with Unicode `casefold()`;
+  accents remain significant, identical folded titles use permanent ID order,
+  and missing titles come last independently of the translated placeholder.
+  Literal/regex filtered results and previous/next navigation use the same order.
+- Export snapshots capture the same ordering within their read transaction.
+  Single and combined exports move whole active etymon sections, including
+  blank/label-only rows, after applying saved edits/additions/Trash. Internal
+  row order, rich text, styles, heights, comments, and workbook references follow
+  the moved sections. Shared formulas expand before sorting; cross-section
+  formula ranges retain exact unions. Combined sheets sort after package merging
+  so references between selected sheets follow their new positions as well.
+- A merge or array formula spanning sections that cannot move intact produces
+  a localized export error instead of silently damaging the workbook. Single
+  downloads now display export errors using the existing export selection page,
+  as combined downloads already did.
+- No schema/dependency change, content migration, permanent-ID renumbering,
+  or source/template rewriting is needed. No deployment was performed. Plain
+  tables keep their existing ordering/export contract. The exact-byte etymon
+  no-op export contract now applies when the template is already alphabetized.
+- Tests use generated disposable databases/workbooks and a temporary source
+  snapshot for the legacy suite; no real collection or workbook is used.
+  Existing translations and manual acceptance marks are preserved.
+- Verification: all 322 Python tests passed in a disposable source snapshot
+  using the historical `e3112e5:db/example.xlsx` fixture restored only there.
+  The seven new ordering tests cover mixed case/Unicode ties, missing/fallback
+  titles, filtered browsing/navigation, additions/Trash/recovery, complete Excel
+  sections, shared formulas, cross-sheet references, and localized export errors.
+  All six groups in `tests/test_results_list_browser.js` passed with a generated
+  70-etymon workbook: alphabetical navigation, selection/list scrolling, saves,
+  live updates, reload/filter/collapsed-list behavior, and HTML-table fallback.
+  Browser script syntax and `git diff --check` passed too.
 
 **Etymon list position and selection (2026-12-02)**
 

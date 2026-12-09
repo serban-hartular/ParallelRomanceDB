@@ -205,7 +205,7 @@ class TrashTests(unittest.TestCase):
         self.assertEqual(self.store.add_etymon('after clearing')['etimon'], 3)
         self.store.restore_trash(first)
         self.store.restore_trash(second)
-        self.assertEqual(list(self.store.entries()), [1, 2, 3])
+        self.assertEqual(list(self.store.entries()), [3, 1, 2])
 
 
 

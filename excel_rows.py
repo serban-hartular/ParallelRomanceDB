@@ -1,4 +1,4 @@
-"""Insert/remove database rows in workbook XML, retaining unrelated ZIP parts."""
+"""Move/insert/remove workbook rows, retaining unrelated ZIP parts."""
 
 from bisect import bisect_right
 from io import BytesIO
@@ -8,7 +8,9 @@ from xml.dom import minidom
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
+from i18n import gettext
 from openpyxl.formula.tokenizer import Tokenizer
+from openpyxl.formula.translate import Translator
 from openpyxl.utils import column_index_from_string, get_column_letter
 
 
@@ -48,12 +50,14 @@ class RowInsertion:
                 sheet = prefix.strip("'").replace("''", "'") if separator else current_sheet
                 # Names and structured/external/3-D references stay untouched.
                 if sheet is not None and sheet.casefold() == self.title.casefold():
-                    shifted = self.reference(reference if separator else value)
-                    replacement = prefix + separator + shifted if separator else shifted
+                    replacement = self.formula_reference(reference if separator else value, prefix + separator)
                     changed = changed or replacement != value
                     value = replacement
             result.append(value)
         return ('=' if equals else '') + ''.join(result) if changed else expression
+
+    def formula_reference(self, reference, prefix):
+        return prefix + self.reference(reference)
 
 
 class RowRemoval(RowInsertion):
@@ -90,12 +94,123 @@ class RowRemoval(RowInsertion):
         return ' '.join(value for value in areas if value != '#REF!') or '#REF!'
 
 
-def insert_workbook_rows(template, snapshot, part, *, deleting=False):
-    added = [] if deleting else [row for row in snapshot['rows'] if row['source_row'] is None]
-    removed = {row['sheet_row'] for row in snapshot['rows'] if row.get('trash_id') is not None} if deleting else set()
-    if not added and not removed:
+class RowPermutation(RowInsertion):
+    """Move complete etymon blocks without changing their internal row order."""
+
+    def __init__(self, blocks, title):
+        # (old first row, old last row, new first row), sorted by old position.
+        self.blocks = sorted(blocks)
+        self.positions = [start for start, _, _ in self.blocks]
+        self.title = title
+
+    def number(self, number):
+        index = bisect_right(self.positions, number) - 1
+        if index >= 0:
+            start, end, destination = self.blocks[index]
+            if number <= end:
+                return destination + number - start
+        return number
+
+    def areas(self, reference):
+        addresses = reference.split(':')
+        matches = [re.fullmatch(r'(\$?[A-Z]{1,3})?(\$?)([1-9]\d*)', item, re.IGNORECASE) for item in addresses]
+        if not all(matches) or len(matches) > 2:
+            return [reference]
+        if len(matches) == 1:
+            return [super().reference(reference)]
+        low, high = sorted(int(match[3]) for match in matches)
+        cuts = sorted({low, high + 1, *(position for start, end, _ in self.blocks
+                                      for position in (start, end + 1) if low < position <= high)})
+        intervals = sorted((self.number(start), self.number(end - 1)) for start, end in zip(cuts, cuts[1:]))
+        merged = []
+        for start, end in intervals:
+            if merged and start <= merged[-1][1] + 1:
+                merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+            else:
+                merged.append((start, end))
+        left, right = matches
+        return [f'{left[1] or ""}{left[2]}{start}:{right[1] or ""}{right[2]}{end}' for start, end in merged]
+
+    def reference(self, reference):
+        # Rectangular metadata (dimensions, print/filter/table ranges) must
+        # remain rectangular. Formula ranges and sqref can retain exact unions.
+        result = []
+        for area in reference.split():
+            areas = self.areas(area)
+            result.append(areas[0].split(':')[0] + ':' + areas[-1].split(':')[-1]
+                          if len(areas) > 1 else areas[0])
+        return ' '.join(result)
+
+    def formula_reference(self, reference, prefix):
+        areas = self.areas(reference)
+        result = ','.join(prefix + area for area in areas)
+        return '(' + result + ')' if len(areas) > 1 else result
+
+    def preserves_span(self, reference):
+        """Whether a rectangular structure can move intact, in its old order."""
+        numbers = [int(value) for value in re.findall(r'\d+', reference)]
+        if not numbers:
+            return True
+        low, high = min(numbers), max(numbers)
+        points = {low, high, *(position for start, end, _ in self.blocks
+                              for position in (start, end) if low <= position <= high)}
+        return len({self.number(position) - position for position in points}) == 1
+
+
+def etymon_positions(snapshot):
+    """Marker positions after row creation, before trash removal."""
+    insertion = RowInsertion([row['sheet_row'] for row in snapshot['rows'] if row['source_row'] is None], '')
+    marker_types = {item['id'] for item in snapshot['row_types'] if item['is_etymon']}
+    return {etymon['id']: insertion.number(etymon['source_row']) if etymon['source_row'] is not None else next(
+        row['sheet_row'] for row in snapshot['rows']
+        if row['etimon_number'] == etymon['id'] and row['row_type_id'] in marker_types)
+        for etymon in snapshot['etymons']}
+
+
+def sort_workbook_etymons(template, snapshot, part, *, title=None):
+    """Alphabetize active sections, including their blank/label-only rows."""
+    title = title or snapshot['dataset']['sheet_name']
+    positions = etymon_positions(snapshot)
+    trashed = set(snapshot['trashed_etymons'])
+    removed = {row['sheet_row'] for row in snapshot['rows'] if row.get('trash_id') is not None}
+    markers = sorted((position, number) for number, position in positions.items())
+    for (start, number), (end, _) in zip(markers, markers[1:]):
+        if number in trashed:
+            removed.update(range(start, end))
+    deletion = RowRemoval(removed, title)
+    active = sorted((deletion.number(position), number) for number, position in positions.items() if number not in trashed)
+    priority = {number: index for index, number in enumerate(snapshot['etymon_order'])}
+    ordered = sorted(active, key=lambda item: (priority.get(item[1], len(priority)), item[1]))
+    if ordered == active:
         return template
-    shift = (RowRemoval(removed, snapshot['dataset']['sheet_name']) if deleting else
+    with ZipFile(BytesIO(template)) as archive:
+        sheet = ElementTree.fromstring(archive.read(part))
+        ns = {'s': sheet.tag.split('}')[0][1:]}
+        last = max(int(row.get('r')) for row in sheet.findall('s:sheetData/s:row', ns))
+    ends = {number: active[index + 1][0] - 1 if index + 1 < len(active) else last
+            for index, (_, number) in enumerate(active)}
+    destination, blocks = active[0][0], []
+    for start, number in ordered:
+        blocks.append((start, ends[number], destination))
+        destination += ends[number] - start + 1
+    permutation = RowPermutation(blocks, title)
+    structures = sheet.findall('s:mergeCells/s:mergeCell', ns) + [
+        node for node in sheet.findall('.//s:f', ns) if node.get('t') == 'array']
+    if any(not permutation.preserves_span(node.get('ref', '')) for node in structures):
+        raise ValueError(gettext('This worksheet has merged cells or array formulas spanning etymon sections that cannot move together. Separate those sections before exporting alphabetically.'))
+    return _transform_workbook_rows(template, snapshot, part, permutation=permutation)
+
+
+def insert_workbook_rows(template, snapshot, part, *, deleting=False):
+    return _transform_workbook_rows(template, snapshot, part, deleting=deleting)
+
+
+def _transform_workbook_rows(template, snapshot, part, *, deleting=False, permutation=None):
+    added = [] if deleting or permutation else [row for row in snapshot['rows'] if row['source_row'] is None]
+    removed = {row['sheet_row'] for row in snapshot['rows'] if row.get('trash_id') is not None} if deleting else set()
+    if not added and not removed and permutation is None:
+        return template
+    shift = permutation or (RowRemoval(removed, snapshot['dataset']['sheet_name']) if deleting else
              RowInsertion([row['sheet_row'] for row in added], snapshot['dataset']['sheet_name']))
     with ZipFile(BytesIO(template)) as archive:
         documents = {}
@@ -140,14 +255,7 @@ def insert_workbook_rows(template, snapshot, part, *, deleting=False):
             # etymon section too. Remove these along with a trashed etymon.
             current, start = None, None
             trashed_etymons = set(snapshot.get('trashed_etymons', ()))
-            insertion = RowInsertion([row['sheet_row'] for row in snapshot['rows'] if row['source_row'] is None], shift.title)
-            marker_types = {item['id'] for item in snapshot['row_types'] if item['is_etymon']}
-            markers = {}
-            for etymon in snapshot['etymons']:
-                position = insertion.number(etymon['source_row']) if etymon['source_row'] is not None else next(
-                    row['sheet_row'] for row in snapshot['rows']
-                    if row['etimon_number']==etymon['id'] and row['row_type_id'] in marker_types)
-                markers[position] = etymon['id']
+            markers = {position: number for number, position in etymon_positions(snapshot).items()}
             last = 1
             for row in data.childNodes:
                 if row.nodeType != row.ELEMENT_NODE or row.localName != 'row':
@@ -281,17 +389,55 @@ def insert_workbook_rows(template, snapshot, part, *, deleting=False):
                     if target in archive.namelist():
                         owned.add(target)
 
+        # Combined exports namespace imported parts under xl/collections/.
+        # Discover worksheets from relationships rather than filename patterns.
+        workbook_targets = {item.get('Id'): item.get('Target') for item in
+                            ElementTree.fromstring(archive.read('xl/_rels/workbook.xml.rels'))}
+        worksheets = set()
+        for item in document('xl/workbook.xml').getElementsByTagNameNS(namespace, 'sheet'):
+            target = workbook_targets[item.getAttributeNS(
+                'http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')]
+            worksheets.add(posixpath.normpath(target.lstrip('/') if target.startswith('/') else posixpath.join('xl', target)))
         for name in archive.namelist():
-            relevant = name in owned or name == 'xl/workbook.xml' or name == 'xl/calcChain.xml' or name.startswith(('xl/worksheets/', 'xl/charts/')) and name.endswith('.xml')
+            relevant = name in owned or name in worksheets or name in ('xl/workbook.xml', 'xl/calcChain.xml') or '/charts/' in name and name.endswith('.xml')
             if not relevant:
                 continue
             doc = document(name)
             modified = name == part
-            worksheet = name.startswith('xl/worksheets/') and name.endswith('.xml')
+            worksheet = name in worksheets
             current_sheet = shift.title if name == part else None
             if worksheet and name != part:
                 # Unqualified references in other sheets must not move.
                 current_sheet = ''
+            if permutation and worksheet:
+                # Sorting can break the relative offsets of shared formula
+                # groups. Expand affected groups before moving their cells.
+                shared_formulas = [node for node in doc.getElementsByTagNameNS(namespace, 'f')
+                                   if node.getAttribute('t') == 'shared']
+                masters = {node.getAttribute('si'): node for node in shared_formulas if node.firstChild}
+                affected = set()
+                for identity, master in masters.items():
+                    tokens = Tokenizer('=' + master.firstChild.data).items
+                    if name == part or any(token.type == 'OPERAND' and token.subtype == 'RANGE'
+                            and token.value.rpartition('!')[0].strip("'").replace("''", "'").casefold() == shift.title.casefold()
+                            for token in tokens):
+                        affected.add(identity)
+                expanded = []
+                for node in shared_formulas:
+                    identity = node.getAttribute('si')
+                    if identity in affected:
+                        master = masters[identity]
+                        expression = Translator('=' + master.firstChild.data, origin=master.parentNode.getAttribute('r')).translate_formula(
+                            node.parentNode.getAttribute('r'))[1:]
+                        expanded.append((node, expression))
+                for node, expression in expanded:
+                    for attribute in ('t', 'si', 'ref'):
+                        if node.hasAttribute(attribute):
+                            node.removeAttribute(attribute)
+                    for child in list(node.childNodes):
+                        node.removeChild(child)
+                    node.appendChild(doc.createTextNode(expression))
+                    modified = True
             chain_sheet = None
             target_id = None
             if name == 'xl/calcChain.xml':
@@ -308,8 +454,11 @@ def insert_workbook_rows(template, snapshot, part, *, deleting=False):
                 if name in owned:
                     for attribute in ('ref', 'sqref', 'activeCell', 'topLeftCell'):
                         if node.hasAttribute(attribute):
+                            if permutation and attribute in ('activeCell', 'topLeftCell'):
+                                continue
                             before = node.getAttribute(attribute)
-                            after = shift.reference(before)
+                            after = (' '.join(area for value in before.split() for area in permutation.areas(value))
+                                     if permutation and attribute == 'sqref' else shift.reference(before))
                             if deleting and after == '#REF!':
                                 if attribute in ('activeCell', 'topLeftCell'):
                                     after = re.sub(r'\d+', lambda match: str(shift.number(int(match[0]))), before)
@@ -417,7 +566,11 @@ def insert_workbook_rows(template, snapshot, part, *, deleting=False):
 
         # Inserting a different category after an existing label-only row must
         # not relabel the following original rows that inherit its blank A cell.
-        metadata = {(shift.number(row['sheet_row']) if deleting else row['sheet_row']): row
+        if permutation:
+            for row in sorted((row for row in data.childNodes if row.nodeType == row.ELEMENT_NODE and row.localName == 'row'),
+                              key=lambda row: int(row.getAttribute('r'))):
+                data.appendChild(row)
+        metadata = {} if permutation else {(shift.number(row['sheet_row']) if deleting else row['sheet_row']): row
                     for row in snapshot['rows'] if not deleting or row.get('trash_id') is None}
         inserted = {row['sheet_row']: row for row in added}
         inherited = None

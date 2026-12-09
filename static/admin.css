@@ -125,6 +125,11 @@ button:not(:disabled) { cursor: pointer; }
 .count { white-space: nowrap; }
 .snapshot { max-height: 400px; overflow: auto; }
 .preview-cell { border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.history-diff-legend { font-size: 13px; }
+.history-added, .history-removed { color: #b00020; background: transparent; text-decoration-color: #b00020; text-decoration-thickness: 2px; }
+.history-added { text-decoration-line: underline; text-underline-offset: 3px; }
+.history-removed { text-decoration-line: line-through; }
+.diff-whitespace { font-family: ui-monospace, monospace; background: #fff0ef; border-radius: 2px; }
 .target-text { overflow-wrap: anywhere; }
 .panel > h2 { font: 600 17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 

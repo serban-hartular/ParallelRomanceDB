@@ -263,7 +263,7 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
             criteria['query']=matcher.query
             if matcher.changed and app.config['SEARCH_SHOW_NOTICES']:
                 search_notice=_('The search box shows the normalized query used.')
-            numbers=store.matching_numbers(criteria['query'],tuple(criteria['label']),tuple(criteria['column']),matcher=matcher)
+            numbers=store.matching_numbers(criteria['query'],tuple(criteria['label']),tuple(criteria['column']),matcher=matcher,entries=entries)
         except SearchError as error:
             search_error, numbers = str(error), ()
         requested = request.args.get('etimon',type=int)
@@ -744,7 +744,13 @@ def create_app(excel_path=DEFAULT_EXCEL_PATH, sheet_name=None, test_config=None,
             target = catalog.store(selected[0]) if catalog else store
             if catalog:
                 directory = (Path(directory) if directory else catalog.path.parent/'exports')/target.metadata['id']
-            path = export_timestamped(target,directory).resolve()
+            try:
+                path = export_timestamped(target,directory).resolve()
+            except ValueError as exception:
+                response = app.make_response((render_template('export.html',collections=choices,selected=selected,
+                    error=str(exception),back_url=url_for('index')),400))
+                response.headers['Cache-Control'] = 'no-store'
+                return response
         response = send_file(path, as_attachment=True, download_name=path.name)
         response.headers['Cache-Control'] = 'no-store'
         return response
