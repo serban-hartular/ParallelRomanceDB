@@ -1105,6 +1105,13 @@ reload browsers. Pasted fonts/sizes are then retained where Quill supports them.
 The switch affects future paste operations only; opening an existing cell does
 not normalize its saved formatting, and it does not change Excel import rules.
 
+When rich clipboard HTML and plain text otherwise match exactly, paste uses the
+plain text's ordinary spaces rather than HTML-generated nonbreaking spaces.
+This prevents copied paragraphs from wrapping mid-word. Genuine nonbreaking
+spaces in the plain text remain intact. Missing or differing plain text leaves
+the HTML's spaces untouched. This applies with either paste-font setting; it
+does not rewrite spaces already saved in a collection.
+
 The **Typography** menu has been removed. Font size and line spacing have no
 editor controls. The normal line spacing is **1.6**; saved overrides from older
 cells remain respected and are preserved when editing. **Close** saves text and

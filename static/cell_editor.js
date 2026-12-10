@@ -30,6 +30,30 @@
     return parts.join('');
   }
 
+  function clipboardSpaces(delta, clipboard, Delta) {
+    // Quill's copied HTML encodes ordinary spaces as &nbsp;. Match against
+    // text/plain before restoring only those spaces, keeping genuine NBSPs.
+    // Initial loading has no text/plain and must retain the saved characters.
+    if (!clipboard?.html || typeof clipboard.text !== 'string'
+        || !delta.ops.every(op => typeof op.insert === 'string')) return delta;
+    const actual = delta.ops.map(op => op.insert).join('');
+    if (!actual.includes('\u00a0')) return delta;
+    let plain = clipboard.text.replace(/\r\n/g, '\n');
+    // Clipboard HTML may include (or omit) one structural terminal newline.
+    if (actual.length === plain.length + 1 && actual.endsWith('\n')) plain += '\n';
+    else if (actual.length + 1 === plain.length && plain.endsWith('\n')) plain = plain.slice(0, -1);
+    if (actual.length !== plain.length) return delta;
+    for (let index = 0; index < actual.length; index++) {
+      if (actual[index] !== plain[index] && !(actual[index] === '\u00a0' && plain[index] === ' ')) return delta;
+    }
+    let offset = 0;
+    return new Delta(delta.ops.map(op => {
+      const start = offset;
+      offset += op.insert.length;
+      return {...op, insert:op.insert.replace(/\u00a0/g, (space, index) => plain[start + index] === ' ' ? ' ' : space)};
+    }));
+  }
+
   function open(cell, { html, lineHeight, defaultColor = '#000000', normalizePastedFont = true, onSave, onFinish, onBeforeClose, onClose, warnings = [] }) {
     if (current || typeof Quill === "undefined") return false;
     configure();
@@ -157,7 +181,7 @@
     // above retains existing fonts/sizes and never silently normalizes a cell.
     const convert = quill.clipboard.convert.bind(quill.clipboard);
     quill.clipboard.convert = (...args) => {
-      const delta = convert(...args);
+      const delta = clipboardSpaces(convert(...args), args[0], Delta);
       if (!normalizePastedFont) return delta;
       return new Delta(delta.ops.map(op => {
         const attributes = {...op.attributes, font:'Times New Roman'};

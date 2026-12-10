@@ -50,6 +50,35 @@ were changed by this work.
 
 **Paragraph alignment, editor defaults and paste policy (2026-12-09)**
 
+- Wrapping follow-up: user reported Chrome breaking ordinary-looking words in
+  a justified paragraph, persisting after switching it to left. Their supplied
+  text has U+00A0 at every space. Generated ordinary-space paragraphs wrapped
+  normally in Chromium and Firefox; generated NBSP text reproduced the exact
+  split of "lungeste". No matching example exists in local collections (read-only
+  inspection only), so no claim of inspecting the affected remote cell's HTML.
+- Reproduced a concrete source in bundled Quill: justified typing keeps ordinary
+  spaces, but native copy supplies getSemanticHTML with ordinary spaces encoded
+  as &nbsp;, alongside text/plain with the original ordinary spaces. The custom
+  preserving text matcher had retained these generated NBSPs on rich paste.
+  New `clipboardSpaces` restores only HTML NBSPs whose corresponding plain-text
+  character is an ordinary space, and only when both representations otherwise
+  match exactly. It allows CRLF/LF comparison and one structural terminal newline,
+  retaining run attributes and original text lengths/positions. Genuine NBSPs,
+  tabs, repeated spaces, Unicode and all differing/HTML-only clipboard content
+  remain intact. Runs before optional font normalization, so both font-policy
+  settings benefit. Initial loading has no text/plain and is unchanged; no CSS
+  change, global whitespace cleanup or existing-data rewrite was introduced.
+- Expanded browser regression uses native Quill copy/paste, verifies the full
+  text/meaningful NBSP and bold survive, saves/reopens, and checks rendered word
+  ranges for within-word wraps. Added mismatching/absent plain-text preservation,
+  structural newlines, Windows line endings, emoji and combining diacritics.
+  The new regression failed before the fix, with every ordinary space changed
+  into NBSP. Verification uses only disposable collections.
+  All four etymon/plain × font policy on/off cases passed after the fix, as did
+  JavaScript syntax and git diff whitespace checks. The user must replace
+  spaces in the already-affected paragraph manually; a clean ordinary-space copy
+  is supplied in the reply. No real data, deployment, commit/push or credentials
+  changed. Git was clean at start of this follow-up.
 - User authorized implementing TNR 12 editor/new-content defaults, correct row
   foregrounds, removal of Tipografie/Typography, and four paragraph alignment
   buttons. They accepted TNR 12 for pasted text provided a config switch makes

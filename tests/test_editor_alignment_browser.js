@@ -148,6 +148,55 @@ async function run(browser, normalize) {
       assert.equal(baseline.color, kind === 'etymon' ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 0)');
       assert.ok(Math.abs(parseFloat(baseline.height) / 16 - 1.6) < 0.01);
       assert.equal(await page.getByRole('button',{name:'Typography',exact:true}).count(), 0);
+      // Quill's HTML clipboard encodes ordinary spaces as &nbsp;. Native copy
+      // supplies the original characters in text/plain; paste must honor those
+      // while retaining a genuinely nonbreaking space, tabs and repeated spaces.
+      const copyText = 'Text mai lung care se tot lungeste si se lungeste si iar se lungeste si iar se lungeste si se lungeste...  \t10\u00a0kg';
+      const clipboard = await editor().evaluate((el, text) => {
+        const q=Quill.find(el); q.setText(text+'\n'); q.formatText(5,8,'bold',true,'user');
+        q.setSelection(0,text.length,'user');
+        const data=new DataTransfer();
+        q.root.dispatchEvent(new ClipboardEvent('copy',{clipboardData:data,bubbles:true,cancelable:true}));
+        return {text:data.getData('text/plain'),html:data.getData('text/html')};
+      },copyText);
+      assert.equal(clipboard.text,copyText);
+      assert.ok(clipboard.html.includes('&nbsp;'));
+      await editor().evaluate(el => {const q=Quill.find(el); q.setContents([{insert:'\n'}]); q.setSelection(0,0,'user');});
+      await page.locator('.ql-editor').evaluate((el, clipboard) => {
+        const data=new DataTransfer(); data.setData('text/plain',clipboard.text); data.setData('text/html',clipboard.html);
+        el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+      },clipboard);
+      assert.equal(await editor().evaluate(el => Quill.find(el).getText()),copyText+'\n');
+      assert.ok(await editor().evaluate(el => Quill.find(el).getContents().ops.some(op => op.attributes?.bold)));
+      // No matching plain-text representation: keep the HTML's special spaces.
+      for (const text of [undefined,'different text']) {
+        const retained=await editor().evaluate((el,text) => Quill.find(el).clipboard.convert({html:'<b>20&nbsp;kg</b>',text}).ops.map(op=>op.insert).join(''),text);
+        assert.ok(retained.includes('20\u00a0kg'));
+      }
+      for (const [html,text,expected] of [
+        ['<p style="text-align:justify">A&nbsp;B</p>','A B','A B\n'],
+        ['<p>A&nbsp;B</p>','A B\n','A B'],
+        ['<p>A&nbsp;B</p><p>C&nbsp;D</p>','A B\r\nC D','A B\nC D'],
+        ['<b>😀&nbsp;e\u0301</b>','😀 e\u0301','😀 e\u0301'],
+        ['<b>A&nbsp;B</b>','A\tB','A\u00a0B'],
+      ]) {
+        const result=await editor().evaluate((el,input) => Quill.find(el).clipboard.convert(input).ops.map(op=>op.insert).join(''),{html,text});
+        assert.equal(result,expected);
+      }
+      await page.getByRole('button',{name:'Justify',exact:true}).click();
+      await close();
+      const splitWords=await target().locator('.grid-content').evaluate(el => {
+        const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT), broken=[];
+        for(let node;(node=walker.nextNode());) for(const match of node.data.matchAll(/[\p{L}\p{M}]+/gu)) {
+          const range=document.createRange(); range.setStart(node,match.index); range.setEnd(node,match.index+match[0].length);
+          if(new Set([...range.getClientRects()].filter(r=>r.width>0).map(r=>Math.round(r.top*10))).size>1) broken.push(match[0]);
+        }
+        return broken;
+      });
+      assert.deepEqual(splitWords,[],'Copied ordinary words wrap at word boundaries');
+      await open();
+      assert.equal(await editor().evaluate(el => Quill.find(el).getText()),copyText+'\n');
+      await editor().evaluate(el => {const q=Quill.find(el); q.setContents([{insert:'\n'}]); q.setSelection(0,0,'user');});
       await page.keyboard.type('instant typing');
       assert.equal(await editor().evaluate(el => Quill.find(el).getText()), 'instant typing\n');
       const text = '  Șară  \n\ncentre\njustifié\t\nlast\n';
